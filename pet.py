@@ -190,7 +190,7 @@ class Pet(QWidget):
         t=QTransform(); t.translate(x+w/2,y+h/2+lift); t.rotate(angle); t.scale(sx,sy); t.translate(-(x+w/2),-(y+h/2))
         p.setTransform(t); p.drawPixmap(x,y,w,h,self.original); p.resetTransform()
         # Facial frame animation is drawn after the reference art; paw animation is independent per limb.
-        p.save(); p.translate(x,y); p.scale(w,h)
+        p.save(); p.translate(x,y)
         self._draw_eye_frames(p,w,h)
         self._draw_paws(p,w,h)
         p.restore()
