@@ -29,7 +29,7 @@ class Pet(QWidget):
         if self.original.isNull():
             QMessageBox.critical(None, "素材丢失", "找不到吉娃娃图片素材，请重新安装。")
             raise SystemExit(1)
-        self.resize(440, 360)
+        self.resize(440, 405)
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(screen.right()-self.width()-28, screen.bottom()-self.height()-32)
         self.drag_offset = None
@@ -50,9 +50,10 @@ class Pet(QWidget):
         self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
         self.key_until = 0.0
-        # Animate the original Chihuahua as one intact sprite; never detach paw cutouts.
-        self.dog_shift = QPointF(0, 0)
-        self.dog_shift_target = QPointF(0, 0)
+        # Each front leg reaches from its shoulder; the body remains anchored.
+        self.paw_reach = [QPointF(0, 0), QPointF(0, 0)]
+        self.paw_reach_target = [QPointF(0, 0), QPointF(0, 0)]
+        self.active_paw = 0
         self.key_flash_index = -1
         self.last_key_time = 0.0
         self.tap_side = 0
@@ -91,22 +92,18 @@ class Pet(QWidget):
 
     def on_key(self,label):
         now=time.monotonic()
-        self.last_activity=now; self.active_key=label; self.key_until=now+.42
-        kp=self.key_positions.get(label.upper())
+        label=label.upper()
+        self.last_activity=now; self.active_key=label; self.key_until=now+.38
+        kp=self.key_positions.get(label)
         if kp:
-            # Coordinates of the two front paws in the displayed, original image.
-            # Shift the complete source sprite so the selected paw reaches the key.
-            # The body, shoulders, legs and paw remain a single continuous image.
-            paw_centers=(QPointF(205,223), QPointF(253,223))
-            side=0 if label.upper() in 'QWERTASDFGZXCVB' else 1
+            shoulders=(QPointF(197,211), QPointF(251,211))
+            side=0 if kp.x()<220 else 1
             self.active_paw=side
-            base=paw_centers[side]
-            self.dog_shift_target=QPointF(
-                max(-76.0,min(76.0,kp.x()-base.x())),
-                max(0.0,min(72.0,kp.y()+5-base.y()))
-            )
-        self.last_key_time=now; self.tap_side=1-self.tap_side; self.tap_until=now+.26
-        self.state="typing"; self.state_until=now+.8
+            shoulder=shoulders[side]
+            self.paw_reach_target[side]=QPointF(kp.x()-shoulder.x(),kp.y()-shoulder.y())
+            self.paw_reach_target[1-side]=QPointF(0,0)
+        self.last_key_time=now; self.tap_side=1-self.tap_side; self.tap_until=now+.22
+        self.state="typing"; self.state_until=now+.65
         self.frame_index=(self.frame_index+1)%4
         self.bubble_until=0
         self.update()
@@ -177,8 +174,9 @@ class Pet(QWidget):
         self.mouse_reach += (target-self.mouse_reach)*.12
         self.mouse_pos += (self.mouse_target-self.mouse_pos)*.34
         if now>self.key_until:
-            self.dog_shift_target=QPointF(0,0)
-        self.dog_shift += (self.dog_shift_target-self.dog_shift)*.24
+            self.paw_reach_target=[QPointF(0,0),QPointF(0,0)]
+        for i in range(2):
+            self.paw_reach[i] += (self.paw_reach_target[i]-self.paw_reach[i])*.24
         self.breath_phase += .055
         self.idle_sway_phase += .026
         if self.state=="idle" and now>=self.next_blink:
@@ -194,22 +192,76 @@ class Pet(QWidget):
 
     def _draw_keyboard(self,p):
         self.key_positions={}
-        # Compact keyboard sits under the original front paws.
-        x0,y0,w,h=112,247,185,49
-        shell=QPolygonF([QPointF(x0,y0),QPointF(x0+w-8,y0),QPointF(x0+w,y0+h-5),QPointF(x0+5,y0+h-5)])
-        p.setPen(QPen(QColor('#34302D'),2)); p.setBrush(QColor('#373431')); p.drawPolygon(shell)
-        rows=[['Q','W','E','R','T','Y','U','I','O','P'],['A','S','D','F','G','H','J','K','L'],['Z','X','C','V','B','N','M']]
+        # 108-key full-size layout: standard 104 keys plus four macro keys.
+        x0,y0=38,278
+        p.setPen(QPen(QColor('#292725'),2)); p.setBrush(QColor('#34312E'))
+        p.drawRoundedRect(QRectF(x0,y0,364,112),7,7)
+        p.setPen(QPen(QColor('#5B554E'),.8)); p.setBrush(QColor('#514B44'))
+        p.drawRoundedRect(QRectF(x0+3,y0+3,358,106),5,5)
+        def key(label,x,y,w=9.2,h=9.0):
+            rect=QRectF(x,y,w,h)
+            pressed=(label.upper()==self.active_key and time.monotonic()<self.key_until)
+            p.setPen(QPen(QColor('#211F1D'),.65))
+            p.setBrush(QColor('#E7BE80') if pressed else QColor('#B5A99A'))
+            p.drawRoundedRect(rect,1.5,1.5)
+            p.setPen(QColor('#302A25')); p.setFont(QFont('Arial',4 if len(label)>3 else 5,QFont.Bold))
+            p.drawText(rect,Qt.AlignCenter,label)
+            self.key_positions[label.upper()]=QPointF(rect.center().x(),rect.center().y())
+        # 16 function/system keys.
+        fx=44
+        for label in ['Esc']+[f'F{i}' for i in range(1,13)]+['Prt','Scr','Pau']:
+            key(label,fx,y0+7,8.5,7.5); fx+=10.1
+        # 61 alphanumeric keys in five staggered rows.
+        rows=[
+            ['~','1','2','3','4','5','6','7','8','9','0','-','=','Bksp'],
+            ['Tab','Q','W','E','R','T','Y','U','I','O','P','[',']',chr(92)],
+            ['Caps','A','S','D','F','G','H','J','K','L',';',chr(39),'Enter'],
+            ['Shift','Z','X','C','V','B','N','M',',','.','/','Shift'],
+            ['Ctrl','Win','Alt','Space','Alt','Fn','Menu','Ctrl']
+        ]
+        widths={'Bksp':16,'Tab':13,'Caps':16,'Enter':16,'Shift':19,'Space':48}
+        row_y=y0+20
         for ri,row in enumerate(rows):
-            keyw=13; gap=3; roww=len(row)*keyw+(len(row)-1)*gap
-            left=x0+(w-roww)/2+ri*1.5
-            for ci,label in enumerate(row):
-                xx=left+ci*(keyw+gap); yy=y0+4+ri*13
-                rect=QRectF(xx,yy,keyw,10)
-                pressed=(label==self.active_key and time.monotonic()<self.key_until)
-                self.key_positions[label]=QPointF(xx+keyw/2,yy+5)
-                p.setPen(QPen(QColor('#201F1E'),.7)); p.setBrush(QColor('#E4C18A') if pressed else QColor('#A49A8D'))
-                p.drawRoundedRect(rect,2,2); p.setPen(QColor('#302B26')); p.setFont(QFont('Arial',6,QFont.Bold)); p.drawText(rect,Qt.AlignCenter,label)
-        p.setPen(Qt.NoPen); p.setBrush(QColor('#A49A8D')); p.drawRoundedRect(QRectF(x0+62,y0+44,62,3),2,2)
+            total=sum(widths.get(v,9.2) for v in row)+1.1*(len(row)-1)
+            xx=46+(174-total)/2
+            for label in row:
+                ww=widths.get(label,9.2); key(label,xx,row_y+ri*13,ww,10); xx+=ww+1.1
+        # 10 navigation/arrow keys.
+        nav_x=260
+        for i,label in enumerate(['Ins','Home','PgU','Del','End','PgD']):
+            key(label,nav_x+(i%3)*10.2,row_y+(i//3)*13,9.2,10)
+        for label,x,y in [('Up',nav_x+10.2,row_y+39),('Left',nav_x,row_y+52),('Down',nav_x+10.2,row_y+52),('Right',nav_x+20.4,row_y+52)]:
+            key(label,x,y,9.2,10)
+        # 17 numeric keypad keys.
+        num_x=302
+        num_rows=[['Num','/','*'],['7','8','9'],['4','5','6'],['1','2','3'],['0','.','Ent']]
+        for ri,row in enumerate(num_rows):
+            for ci,label in enumerate(row): key(label,num_x+ci*10.2,row_y+ri*13,9.2,10)
+        key('-',num_x+30.6,row_y,9.2,10)
+        key('+',num_x+30.6,row_y+13,9.2,23)
+        key('Ent',num_x+30.6,row_y+39,9.2,23)
+        # Four macro keys complete the 108-key count.
+        for i,label in enumerate(['M1','M2','M3','M4']):
+            key(label,218+i*10.2,y0+7,9.2,7.5)
+
+    def _draw_reaching_paws(self,p):
+        # Continuous rounded foreleg strokes connect shoulder to the target key.
+        shoulders=(QPointF(197,211),QPointF(251,211))
+        for i,shoulder in enumerate(shoulders):
+            reach=self.paw_reach[i]
+            if reach.manhattanLength()<2:
+                continue
+            end=shoulder+reach
+            bend=QPointF((shoulder.x()+end.x())*.5+(-7 if i==0 else 7),
+                         (shoulder.y()+end.y())*.5-4)
+            path=QPainterPath(shoulder); path.quadTo(bend,end)
+            p.save()
+            p.setPen(QPen(QColor('#563A2B'),15,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin)); p.drawPath(path)
+            p.setPen(QPen(QColor('#BD875B'),11,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin)); p.drawPath(path)
+            p.setPen(QPen(QColor('#D5A477'),2,Qt.SolidLine,Qt.RoundCap)); p.drawLine(shoulder,end)
+            p.setPen(QPen(QColor('#4B3026'),1)); p.setBrush(QColor('#76503A'))
+            p.drawEllipse(QRectF(end.x()-7,end.y()-4.5,14,9))
+            p.restore()
 
     def _draw_mouse(self,p):
         # The illustrated mouse follows real global pointer deltas with eased motion.
@@ -260,27 +312,18 @@ class Pet(QWidget):
         p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        # Keep the dog, forelegs and paws in one uninterrupted image.
-        # A tiny whole-body weight shift suggests interaction without detached limbs.
+        # Keep the original Chihuahua body stationary while the front legs reach.
         now=time.monotonic()
-        bob=math.sin(self.breath_phase)*1.15
-        sway=math.sin(self.idle_sway_phase)*.45 if self.state=="idle" else 0.0
-        if self.state=="typing" and now<self.tap_until:
-            bob-=1.15 if self.tap_side==0 else .35
+        bob=math.sin(self.breath_phase)*.7
+        sway=math.sin(self.idle_sway_phase)*.25 if self.state=="idle" else 0.0
+        if self.state=="typing" and now<self.tap_until: bob-=.45
         elif self.state=="mouse" and self.mouse_reach>.1:
-            bob-=.8*self.mouse_reach
-            # Move/lean the WHOLE original Chihuahua sprite together. No paw cutouts.
-            sway=max(-3.0,min(3.0,(self.mouse_pos.x()-372)*.10))
-        dog=QRectF(88+sway+self.dog_shift.x(),2+bob+self.dog_shift.y(),264,265)
-        p.save()
-        # One transform is applied to the complete, untouched source illustration.
-        # This keeps the silhouette and both forelegs physically connected in every frame.
-        p.translate(220+self.dog_shift.x(),250+self.dog_shift.y())
-        p.rotate(sway*.55)
-        p.translate(-220-self.dog_shift.x(),-250-self.dog_shift.y())
+            bob-=.5*self.mouse_reach
+            sway=max(-1.5,min(1.5,(self.mouse_pos.x()-372)*.05))
+        dog=QRectF(88+sway,2+bob,264,265)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
-        p.restore()
         self._draw_keyboard(p)
+        self._draw_reaching_paws(p)
         self._draw_face_animation(p,dog)
         self._draw_mouse(p)
         # Key label floats briefly above the key row, without storing a typing history.
