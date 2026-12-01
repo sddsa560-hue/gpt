@@ -200,7 +200,7 @@ class Pet(QWidget):
     def _draw_keyboard(self,p):
         """A conventional full-size keyboard facing the Chihuahua, with spacebar nearest the viewer."""
         self.key_positions={}
-        x0,y0,w,h=36,282,448,112
+        x0,y0,w,h=24,282,400,112
 
         # Low-profile case with a slightly raised rear edge: the dog sits behind it.
         shell=QPolygonF([
@@ -231,7 +231,7 @@ class Pet(QWidget):
             p.setBrush(QColor("#E8BD7E") if pressed else QColor("#C9BDAE"))
             p.drawRoundedRect(rect,1.8,1.8)
             p.setPen(QColor("#302A25"))
-            font_size=4 if kw<19 else 4.5
+            font_size=4
             p.setFont(QFont("Arial",font_size,QFont.Bold))
             p.drawText(rect,Qt.AlignCenter,label)
             self.key_positions[label.upper()]=QPointF(rect.center().x(),rect.center().y())
