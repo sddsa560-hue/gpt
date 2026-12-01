@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 py -3 -m pip install --upgrade pip || goto :error
 py -3 -m pip install -r requirements.txt || goto :error
-py -3 -m PyInstaller --noconfirm --clean --onefile --windowed --name "铁包金吉娃娃桌宠" --add-data "assets;assets" --collect-all pynput pet.py || goto :error
+py -3 -m PyInstaller --noconfirm --clean --onefile --windowed --name "铁包金吉娃娃桌宠" --add-data "a6451fb3-158c-4089-914c-857a3a529295.png;." --collect-all pynput pet.py || goto :error
 set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" goto :error
