@@ -22,6 +22,7 @@ jobs:
           name: Chihuahua-Paw-Layers-QA
           path: |
             segmentation_preview.jpg
+            body_layer_preview.jpg
             body_layer.png
             left_paw_layer.png
             right_paw_layer.png
