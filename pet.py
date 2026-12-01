@@ -26,8 +26,15 @@ class Pet(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
         self.original = QPixmap(resource_path("a6451fb3-158c-4089-914c-857a3a529295.png"))
-        if self.original.isNull():
-            QMessageBox.critical(None, "素材丢失", "找不到吉娃娃图片素材，请重新安装。")
+        self.body_layer = QPixmap(resource_path("body_layer.png"))
+        self.paw_images = [
+            QPixmap(resource_path("left_paw_layer.png")),
+            QPixmap(resource_path("right_paw_layer.png")),
+        ]
+        self.mouse_paw = QPixmap(resource_path("mouse_paw_layer.png"))
+        if (self.original.isNull() or self.body_layer.isNull()
+                or any(paw.isNull() for paw in self.paw_images) or self.mouse_paw.isNull()):
+            QMessageBox.critical(None, "素材丢失", "吉娃娃分层素材不完整，请重新安装。")
             raise SystemExit(1)
         self.resize(520, 420)
         screen = QApplication.primaryScreen().availableGeometry()
@@ -247,40 +254,20 @@ class Pet(QWidget):
         for i,label in enumerate(['M1','M2','M3','M4']):
             key(label,x0+300+i*15,y0+7,12,7.2)
 
-    def _draw_reaching_paws(self,p):
-        """Draw compact, paw-shaped forelimbs; never use a uniform stick stroke."""
-        shoulders=(QPointF(205,218),QPointF(265,218))
-        for i,shoulder in enumerate(shoulders):
+    def _draw_original_paws(self,p,dog):
+        """Animate only paw pixels extracted from the supplied Chihuahua artwork."""
+        anchors=(QPointF(dog.left()+414/1280*dog.width(),dog.top()+817/1199*dog.height()),
+                 QPointF(dog.left()+741/1280*dog.width(),dog.top()+827/1199*dog.height()))
+        for i,anchor in enumerate(anchors):
             reach=self.paw_reach[i]
-            if reach.manhattanLength()<2:
-                continue
-            end=shoulder+reach
-            # Tapered, softly curved limb silhouette with a wider paw at its end.
-            bend=QPointF((shoulder.x()+end.x())*.52+(-5 if i==0 else 5),
-                         (shoulder.y()+end.y())*.48-7)
-            center=QPainterPath(shoulder)
-            center.quadTo(bend,end)
-            outline=QPainterPath()
-            outline.moveTo(shoulder.x()-7,shoulder.y()-3)
-            outline.quadTo(bend.x()-5,bend.y()-7,end.x()-6,end.y()-2)
-            outline.quadTo(end.x()-10,end.y()+4,end.x()-3,end.y()+7)
-            outline.quadTo(end.x()+4,end.y()+9,end.x()+7,end.y()+2)
-            outline.quadTo(bend.x()+6,bend.y()+1,shoulder.x()+7,shoulder.y()+4)
-            outline.closeSubpath()
             p.save()
-            p.setPen(QPen(QColor('#50382C'),1.2))
-            grad=QBrush(QColor('#A97850'))
-            p.setBrush(grad); p.drawPath(outline)
-            # Warm highlight follows the upper edge, giving fur volume rather than a rod.
-            p.setPen(QPen(QColor('#D6A477'),2.0,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
-            p.drawPath(center)
-            # Three small toes and subtle dark nail marks make the endpoint read as a paw.
-            p.setPen(QPen(QColor('#E0B58A'),1.2,Qt.SolidLine,Qt.RoundCap))
-            for t in (-4,0,4):
-                p.drawLine(QPointF(end.x()+t,end.y()+1),QPointF(end.x()+t*.85,end.y()+4))
-            p.setPen(QPen(QColor('#493126'),.8))
-            for t in (-4,0,4):
-                p.drawPoint(QPointF(end.x()+t,end.y()+5))
+            p.translate(anchor.x(),anchor.y())
+            stretch=1.0+max(0.0,min(0.82,reach.y()/105.0))
+            angle=max(-13.0,min(13.0,reach.x()*0.055))
+            p.rotate(angle)
+            p.scale(1.0,stretch)
+            p.translate(-anchor.x(),-anchor.y())
+            p.drawPixmap(dog,self.paw_images[i],QRectF(self.original.rect()))
             p.restore()
 
     def _draw_mouse(self,p):
@@ -299,15 +286,9 @@ class Pet(QWidget):
         p.setPen(QPen(QColor('#D0C1AC'),1.5)); p.drawLine(QPointF(0,-20),QPointF(0,-5))
         p.setPen(Qt.NoPen); p.setBrush(QColor('#DCC7A8'))
         p.drawRoundedRect(QRectF(-2.5,-17,5,7),2,2)
-        # Forepaw overlaps the rear half of the mouse, with a palm and toe lobes.
+        # Reuse a crop of the same original paw artwork; no mouse-paw redraw.
         if self.mouse_reach>.08:
-            p.setPen(QPen(QColor('#50382C'),1))
-            p.setBrush(QColor('#B9875F'))
-            p.drawEllipse(QRectF(-10,-5,20,17))
-            for tx in (-8,-3,3,8):
-                p.drawEllipse(QRectF(tx-2,-10,4,9))
-            p.setPen(QPen(QColor('#E1B58C'),1.2,Qt.SolidLine,Qt.RoundCap))
-            p.drawArc(QRectF(-8,-3,16,12),15*16,150*16)
+            p.drawPixmap(QRectF(-12,-4,24,22),self.mouse_paw,QRectF(self.mouse_paw.rect()))
         p.restore()
 
     def _draw_face_animation(self,p,dog_rect):
@@ -340,9 +321,9 @@ class Pet(QWidget):
             bob-=.5*self.mouse_reach
             sway=max(-1.5,min(1.5,(self.mouse_pos.x()-452)*.05))
         dog=QRectF(112+sway,2+bob,264,265)
-        p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
+        p.drawPixmap(dog,self.body_layer,QRectF(self.original.rect()))
         self._draw_keyboard(p)
-        self._draw_reaching_paws(p)
+        self._draw_original_paws(p,dog)
         self._draw_face_animation(p,dog)
         self._draw_mouse(p)
         # Key label floats briefly above the key row, without storing a typing history.
