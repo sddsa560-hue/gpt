@@ -1,7 +1,7 @@
 import sys, math, random, time
 from pathlib import Path
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QPixmap, QAction, QIcon, QPainter, QTransform, QFont, QColor, QCursor
+from PySide6.QtCore import Qt, QTimer, QRectF, QPointF
+from PySide6.QtGui import QPixmap, QAction, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QMessageBox
 
 APP_NAME = "铁包金吉娃娃桌宠"
@@ -12,7 +12,7 @@ def resource_path(relative):
     return str(Path(root) / relative)
 
 class Pet(QWidget):
-    """Keyboard activity updates a timestamp only; key values are never read or stored."""
+    """Animated Chihuahua desktop pet. Keyboard activity is observed without reading key values."""
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_NAME)
@@ -32,10 +32,16 @@ class Pet(QWidget):
         self.drag_offset = None
         self.paused = False
         self.tick = 0
+        self.frame_index = 0
+        self.frame_clock = 0
         self.state = "idle"
         self.state_until = 0.0
         self.last_activity = time.monotonic()
         self.last_mouse_react = 0.0
+        self.next_blink = time.monotonic() + random.uniform(2.0, 4.5)
+        self.blink_frame = 0
+        self.blink_clock = 0
+        self.paw_frame = 0
         self.bubble = ""
         self.bubble_until = 0.0
         self._start_keyboard_activity_monitor()
@@ -74,13 +80,20 @@ class Pet(QWidget):
 
     def _set_state(self,state,duration=2,bubble=None):
         self.state=state; self.state_until=time.monotonic()+duration
+        self.frame_index=0; self.frame_clock=0
         if bubble: self._say(bubble,min(duration,2.5))
         self.update()
 
     def animate(self):
         if self.paused or self.drag_offset is not None: return
         now=time.monotonic(); self.tick+=1
-        if self.state not in ("sleep","idle") and now>=self.state_until: self.state="idle"
+        # Discrete animation frames: each pose is held for 3 ticks (~120 ms).
+        self.frame_clock += 1
+        if self.frame_clock >= 3:
+            self.frame_clock=0
+            self.frame_index=(self.frame_index+1)%6
+        if self.state not in ("sleep","idle") and now>=self.state_until:
+            self.state="idle"; self.frame_index=0
         if now-self.last_activity>IDLE_SLEEP_SECONDS and self.state=="idle":
             self._set_state("sleep",999999,"Zzz…")
         inside=self.geometry().adjusted(-45,-45,45,45).contains(QCursor.pos())
@@ -88,8 +101,81 @@ class Pet(QWidget):
             self.last_mouse_react=now; self._set_state("react",1,random.choice(["看我干嘛？","汪？","盯——"]))
         elif self.state=="idle" and random.random()<.003:
             self._set_state(random.choice(["yawn","tilt","happy"]),random.uniform(1.5,2.5),random.choice(["啊——哈……","？","嘿嘿！"]))
+        # Independent left/right paw cycles, deliberately out of phase.
+        self.paw_frame=(self.paw_frame+1)%12
+        if self.state=="idle" and now>=self.next_blink:
+            self.blink_frame=1; self.blink_clock=0
+            self.next_blink=now+random.uniform(2.0,4.5)
+        if self.blink_frame:
+            self.blink_clock+=1
+            if self.blink_clock in (2,3): self.blink_frame=2
+            elif self.blink_clock>=4: self.blink_frame=0
         self.update()
         self.move(self.x(),self.base_y+round(math.sin(self.tick/17)*(1 if self.state=="sleep" else 2)))
+
+    def _draw_eye_frames(self,p,w,h):
+        # Discrete eyelid drawings over the supplied illustration create actual blink/expression frames.
+        if self.state=="sleep":
+            frame=2
+        elif self.state=="yawn":
+            frame=(0,1,2,1,0,0)[self.frame_index]
+        elif self.state=="happy":
+            frame=(1,2,1,0,1,2)[self.frame_index]
+        elif self.state in ("react","wake"):
+            frame=(0,0,1,0,0,0)[self.frame_index]
+        else:
+            frame=self.blink_frame
+        if frame==0: return
+        p.save()
+        p.setPen(QPen(QColor("#292929"),max(2,w*.006),Qt.SolidLine,Qt.RoundCap))
+        p.setBrush(QColor("#353535"))
+        # Eye centers and widths are relative to the original reference image.
+        for cx,cy,ew,eh in ((.365,.355,.085,.050),(.635,.350,.085,.050)):
+            r=QRectF((cx-ew/2)*w,(cy-eh/2)*h,ew*w,eh*h)
+            if frame==1:
+                p.drawPie(r,0*16,180*16)
+                p.drawArc(r,0*16,180*16)
+            else:
+                p.drawLine(QPointF(r.left(),r.center().y()),QPointF(r.right(),r.center().y()))
+        p.restore()
+
+    def _draw_paws(self,p,w,h):
+        # Cover the original front-paw silhouettes with the dark coat tone, then redraw
+        # two separately animated tan paws. Each paw has its own phase and lift.
+        p.save()
+        p.setPen(Qt.NoPen); p.setBrush(QColor("#343434"))
+        for cx in (.425,.625):
+            patch=QPainterPath()
+            patch.moveTo((cx-.075)*w,.775*h)
+            patch.cubicTo((cx-.09)*w,.815*h,(cx-.09)*w,.91*h,(cx-.035)*w,.925*h)
+            patch.cubicTo((cx+.025)*w,.94*h,(cx+.085)*w,.91*h,(cx+.075)*w,.84*h)
+            patch.lineTo((cx+.055)*w,.775*h); patch.closeSubpath()
+            p.drawPath(patch)
+        # Left and right paw animation have different timing, so they never move as one rigid piece.
+        for i,cx in enumerate((.425,.625)):
+            phase=(self.paw_frame+(0 if i==0 else 5))%12
+            lift=0.0
+            if self.state=="happy": lift=abs(math.sin((self.tick/3)+(i*1.7)))*.018
+            elif self.state=="tap": lift=(.035 if phase in (0,1,2) else 0)
+            elif self.state=="react": lift=(.018 if phase in (0,1,2,3) else 0)
+            elif self.state=="sleep": lift=abs(math.sin(self.tick/12+i))*.004
+            else: lift=(.012 if phase in (0,1,2) and i==0 else 0)
+            p.save()
+            p.translate(cx*w,(.865-lift)*h)
+            p.rotate((-7 if i==0 else 7)*math.sin(self.tick/5+i))
+            paw=QPainterPath()
+            paw.moveTo(-.060*h,.010*h)
+            paw.cubicTo(-.072*h,-.045*h,-.045*h,-.092*h,0,-.088*h)
+            paw.cubicTo(.050*h,-.092*h,.073*h,-.045*h,.060*h,.012*h)
+            paw.cubicTo(.050*h,.050*h,-.050*h,.050*h,-.060*h,.010*h)
+            p.setBrush(QColor("#F2C98E"))
+            p.setPen(QPen(QColor("#292929"),max(2,w*.006),Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+            p.drawPath(paw)
+            p.setPen(QPen(QColor("#292929"),max(1,w*.0035),Qt.SolidLine,Qt.RoundCap))
+            for toe in (-.027,0,.027):
+                p.drawLine(QPointF(toe*h,.020*h),QPointF(toe*h,.039*h))
+            p.restore()
+        p.restore()
 
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.SmoothPixmapTransform); p.setRenderHint(QPainter.Antialiasing)
@@ -103,6 +189,11 @@ class Pet(QWidget):
         elif self.state=="tap": sx,sy=1+.018*math.sin(phase*3),1-.018*math.sin(phase*3)
         t=QTransform(); t.translate(x+w/2,y+h/2+lift); t.rotate(angle); t.scale(sx,sy); t.translate(-(x+w/2),-(y+h/2))
         p.setTransform(t); p.drawPixmap(x,y,w,h,self.original); p.resetTransform()
+        # Facial frame animation is drawn after the reference art; paw animation is independent per limb.
+        p.save(); p.translate(x,y); p.scale(w,h)
+        self._draw_eye_frames(p,w,h)
+        self._draw_paws(p,w,h)
+        p.restore()
         if now<self.bubble_until and self.bubble:
             p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(12,5,self.width()-24,42,17,17)
             p.setFont(QFont("Microsoft YaHei UI",11,QFont.Bold)); p.drawText(self.rect().adjusted(15,5,-15,-self.height()+4),Qt.AlignCenter,self.bubble)
