@@ -22,13 +22,16 @@ class Pet(QWidget):
         self.setWindowTitle(APP_NAME)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
         self.original = QPixmap(resource_path("a6451fb3-158c-4089-914c-857a3a529295.png"))
         if self.original.isNull():
             QMessageBox.critical(None, "素材丢失", "找不到吉娃娃图片素材，请重新安装。")
             raise SystemExit(1)
-        # Keep the Chihuahua as one continuous sprite; never detach/crop its paws.
+        # Paw sprites are cropped from the original illustration and masked to its own contours.
+        self.paw_left = self._make_paw_sprite(QRectF(300,850,330,250), 'left')
+        self.paw_right = self._make_paw_sprite(QRectF(680,850,330,250), 'right')
         self.resize(440, 360)
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(screen.right()-self.width()-28, screen.bottom()-self.height()-32)
@@ -50,6 +53,10 @@ class Pet(QWidget):
         self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
         self.key_until = 0.0
+        self.active_paw = -1
+        self.paw_home = [QPointF(181,236), QPointF(258,236)]
+        self.paw_pos = [QPointF(self.paw_home[0]), QPointF(self.paw_home[1])]
+        self.paw_target = [QPointF(self.paw_home[0]), QPointF(self.paw_home[1])]
         self.key_flash_index = -1
         self.last_key_time = 0.0
         self.tap_side = 0
@@ -86,9 +93,30 @@ class Pet(QWidget):
         except Exception as exc:
             self.listener_error = str(exc)
 
+    def _make_paw_sprite(self, crop_rect, side):
+        src=self.original.copy(crop_rect.toRect())
+        mask=QPixmap(src.size()); mask.fill(Qt.transparent)
+        mp=QPainter(mask); mp.setRenderHint(QPainter.Antialiasing)
+        mp.setPen(Qt.NoPen); mp.setBrush(QColor(255,255,255,255))
+        path=QPainterPath()
+        if side=='left':
+            path.moveTo(8,75); path.cubicTo(38,25,105,10,175,35); path.cubicTo(245,58,300,130,315,190); path.cubicTo(325,232,285,249,225,249); path.cubicTo(145,250,48,246,18,215); path.cubicTo(-2,185,-5,115,8,75)
+        else:
+            path.moveTo(12,75); path.cubicTo(42,25,112,8,180,34); path.cubicTo(250,58,305,130,320,190); path.cubicTo(328,230,286,249,225,249); path.cubicTo(145,250,48,246,18,215); path.cubicTo(-2,185,-5,115,12,75)
+        path.closeSubpath(); mp.drawPath(path); mp.end()
+        out=QPixmap(src.size()); out.fill(Qt.transparent)
+        op=QPainter(out); op.drawPixmap(0,0,src); op.setCompositionMode(QPainter.CompositionMode_DestinationIn); op.drawPixmap(0,0,mask); op.end()
+        return out
+
     def on_key(self,label):
         now=time.monotonic()
-        self.last_activity=now; self.active_key=label; self.key_until=now+.62
+        self.last_activity=now; self.active_key=label; self.key_until=now+.42
+        kp=self.key_positions.get(label.upper())
+        if kp:
+            side=0 if label.upper() in 'QWERTASDFGZXCVB' else 1
+            self.active_paw=side
+            self.paw_target[side]=QPointF(kp.x(),kp.y()+11)
+            self.paw_target[1-side]=QPointF(self.paw_home[1-side])
         self.last_key_time=now; self.tap_side=1-self.tap_side; self.tap_until=now+.26
         self.state="typing"; self.state_until=now+.8
         self.frame_index=(self.frame_index+1)%4
@@ -192,6 +220,15 @@ class Pet(QWidget):
                 p.drawRoundedRect(rect,2,2); p.setPen(QColor('#302B26')); p.setFont(QFont('Arial',6,QFont.Bold)); p.drawText(rect,Qt.AlignCenter,label)
         p.setPen(Qt.NoPen); p.setBrush(QColor('#A49A8D')); p.drawRoundedRect(QRectF(x0+62,y0+44,62,3),2,2)
 
+    def _draw_paws(self,p):
+        if time.monotonic()>self.key_until:
+            self.paw_target=[QPointF(self.paw_home[0]),QPointF(self.paw_home[1])]
+            self.active_paw=-1
+        for i in (0,1):
+            self.paw_pos[i]+=(self.paw_target[i]-self.paw_pos[i])*.38
+            sprite=self.paw_left if i==0 else self.paw_right
+            p.save(); p.translate(self.paw_pos[i]); p.drawPixmap(QRectF(-31,-24,62,47),sprite,QRectF(sprite.rect())); p.restore()
+
     def _draw_mouse(self,p):
         # The illustrated mouse follows real global pointer deltas with eased motion.
         x,y=self.mouse_pos.x(),self.mouse_pos.y()
@@ -235,7 +272,12 @@ class Pet(QWidget):
         p.restore()
 
     def paintEvent(self,event):
-        p=QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p=QPainter(self)
+        p.setCompositionMode(QPainter.CompositionMode_Source)
+        p.fillRect(self.rect(),QColor(0,0,0,0))
+        p.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
         # Keep the dog, forelegs and paws in one uninterrupted image.
         # A tiny whole-body weight shift suggests interaction without detached limbs.
         now=time.monotonic()
@@ -248,15 +290,14 @@ class Pet(QWidget):
             # Move/lean the WHOLE original Chihuahua sprite together. No paw cutouts.
             sway=max(-3.0,min(3.0,(self.mouse_pos.x()-372)*.10))
         dog=QRectF(88+sway,2+bob,264,265)
-        # Keyboard is painted first; the intact dog sprite then overlaps it,
-        # so the paws visibly rest on the keys rather than floating above them.
-        self._draw_keyboard(p)
         p.save()
         p.translate(220,250)
         p.rotate(sway*.55)
         p.translate(-220,-250)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
         p.restore()
+        self._draw_keyboard(p)
+        self._draw_paws(p)
         self._draw_face_animation(p,dog)
         self._draw_mouse(p)
         # Key label floats briefly above the key row, without storing a typing history.
