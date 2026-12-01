@@ -28,10 +28,7 @@ class Pet(QWidget):
         if self.original.isNull():
             QMessageBox.critical(None, "素材丢失", "找不到吉娃娃图片素材，请重新安装。")
             raise SystemExit(1)
-        # Reuse the original drawing's own front paws instead of painting crude replacement paws.
-        iw, ih = self.original.width(), self.original.height()
-        self.left_paw = self.original.copy(int(iw*.285), int(ih*.705), int(iw*.205), int(ih*.235))
-        self.right_paw = self.original.copy(int(iw*.535), int(ih*.705), int(iw*.205), int(ih*.235))
+        # Keep the Chihuahua as one continuous sprite; never detach/crop its paws.
         self.resize(440, 360)
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(screen.right()-self.width()-28, screen.bottom()-self.height()-32)
@@ -139,7 +136,7 @@ class Pet(QWidget):
 
     def _draw_keyboard(self,p):
         self.key_positions={}
-        x0,y0,w,h=104,282,205,58
+        x0,y0,w,h=104,266,205,58
         shell=QPolygonF([QPointF(x0,y0),QPointF(x0+w-8,y0),QPointF(x0+w,y0+h-5),QPointF(x0+5,y0+h-5)])
         p.setPen(QPen(QColor('#34302D'),2)); p.setBrush(QColor('#373431')); p.drawPolygon(shell)
         rows=[['Q','W','E','R','T','Y','U','I','O','P'],['A','S','D','F','G','H','J','K','L'],['Z','X','C','V','B','N','M']]
@@ -160,34 +157,10 @@ class Pet(QWidget):
         dy=max(-4,min(4,self.mouse_delta.y()*.12))*self.mouse_reach
         p.save(); p.translate(dx,dy)
         p.setPen(QPen(QColor('#292725'),2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin)); p.setBrush(QColor('#6D6963'))
-        body=QPainterPath(); body.moveTo(342,278); body.cubicTo(326,278,320,291,321,310); body.cubicTo(322,330,333,340,345,339); body.cubicTo(358,338,366,326,365,308); body.cubicTo(364,290,357,278,342,278); body.closeSubpath(); p.drawPath(body)
-        p.setPen(QPen(QColor('#D0C1AC'),1.4)); p.drawLine(QPointF(343,280),QPointF(343,302))
-        p.setPen(Qt.NoPen); p.setBrush(QColor('#DCC7A8')); p.drawRoundedRect(QRectF(340,283,6,10),2,2)
+        body=QPainterPath(); body.moveTo(342,262); body.cubicTo(326,262,320,275,321,294); body.cubicTo(322,314,333,324,345,323); body.cubicTo(358,322,366,310,365,292); body.cubicTo(364,274,357,262,342,262); body.closeSubpath(); p.drawPath(body)
+        p.setPen(QPen(QColor('#D0C1AC'),1.4)); p.drawLine(QPointF(343,264),QPointF(343,286))
+        p.setPen(Qt.NoPen); p.setBrush(QColor('#DCC7A8')); p.drawRoundedRect(QRectF(340,267,6,10),2,2)
         p.restore()
-    def _paw_pose(self,side):
-        now=time.monotonic()
-        if self.state=="sleep": return (183+side*38,267,0,0)
-        if self.mouse_reach>.12 and side==1:
-            return (344+self.mouse_delta.x()*.10,294+self.mouse_delta.y()*.10,-10*self.mouse_reach,self.mouse_reach)
-        if self.state=="typing" and now<self.tap_until and side==self.tap_side:
-            keypos=self.key_positions.get(self.active_key)
-            target_x=keypos.x() if keypos else 160+side*50
-            target_y=keypos.y()-11 if keypos else 273
-            return (target_x,target_y,-12 if side==0 else 12,1)
-        # Subtle independent idle movement, with different phase and timing per paw.
-        phase=self.tick*.12+side*1.8
-        lift=1.5+abs(math.sin(phase))*1.8
-        return (177+side*39,270-lift,math.sin(phase)*2,0)
-
-    def _draw_paw_sprite(self,p,side):
-        sprite=self.left_paw if side==0 else self.right_paw
-        x,y,angle,active=self._paw_pose(side)
-        # Original paw artwork is reused; no generic vector-paw redraw.
-        p.save(); p.translate(x,y); p.rotate(angle)
-        target=QRectF(-22,-18,44,38)
-        p.drawPixmap(target,sprite,QRectF(sprite.rect()))
-        p.restore()
-
     def _draw_face_animation(self,p,dog_rect):
         # Minimal eyelid overlay is only for blinks; keep the original face drawing intact.
         frame=2 if self.state=="sleep" else self.blink_frame
@@ -204,14 +177,19 @@ class Pet(QWidget):
 
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        # Main Chihuahua drawing stays faithful to the uploaded original.
-        dog=QRectF(88,2,264,265)
+        # Keep the dog, forelegs and paws in one uninterrupted image.
+        # A tiny whole-body weight shift suggests interaction without detached limbs.
+        now=time.monotonic()
+        bob=0.0
+        if self.state=="typing" and now<self.tap_until:
+            bob=-1.0 if self.tap_side==0 else 0.5
+        elif self.state=="mouse" and self.mouse_reach>.1:
+            bob=-0.6*self.mouse_reach
+        dog=QRectF(88,2+bob,264,265)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
         self._draw_face_animation(p,dog)
         self._draw_keyboard(p)
         self._draw_mouse(p)
-        # Independent front paws are layered over the keys, like a pet actually typing.
-        self._draw_paw_sprite(p,0); self._draw_paw_sprite(p,1)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
             kp=self.key_positions.get(self.active_key,QPointF(180,285))
