@@ -52,6 +52,30 @@ def main():
     body_img = Image.fromarray(body, "RGBA")
     body_img.save(ROOT / "body_layer.png")
 
+    # Mouse paw sprite: tightly crop the extracted original-pixel paw so the
+    # desktop mouse renderer does not shrink the entire 1312x1199 canvas.
+    left_img = Image.open(ROOT / "left_paw_layer.png").convert("RGBA")
+    bbox = left_img.getchannel("A").getbbox()
+    if bbox is None:
+        raise RuntimeError("Left paw mask is empty; refusing to build invalid assets.")
+    left_img.crop(bbox).save(ROOT / "mouse_paw_layer.png")
+
+    # Coordinate reference for manual contour QA. This is deliberately a
+    # diagnostic image, not an automatically accepted segmentation.
+    crop_box = (round(360 * sx), round(700 * sy), round(920 * sx), round(1140 * sy))
+    crop = source.crop(crop_box).convert("RGB")
+    scale = 2
+    crop = crop.resize((crop.width * scale, crop.height * scale), Image.Resampling.NEAREST)
+    grid = ImageDraw.Draw(crop)
+    step = 20 * scale
+    for gx in range(0, crop.width, step):
+        grid.line((gx, 0, gx, crop.height), fill=(90, 120, 160), width=1)
+        grid.text((gx + 2, 2), str(360 + gx // scale), fill=(255, 255, 0))
+    for gy in range(0, crop.height, step):
+        grid.line((0, gy, crop.width, gy), fill=(90, 120, 160), width=1)
+        grid.text((2, gy + 2), str(700 + gy // scale), fill=(255, 255, 0))
+    crop.save(ROOT / "source_contour_grid.png")
+
     # Composite QA: body plus the two paw layers must reconstruct the source.
     preview = Image.new("RGBA", (w, h), (242, 238, 230, 255))
     preview.alpha_composite(body_img)
