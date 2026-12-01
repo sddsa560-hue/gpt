@@ -44,6 +44,10 @@ class Pet(QWidget):
         self.mouse_delta = QPointF(0, 0)
         self.last_mouse_screen_pos = None
         self.mouse_reach = 0.0
+        self.mouse_target = QPointF(344, 292)
+        self.mouse_pos = QPointF(344, 292)
+        self.breath_phase = random.uniform(0, math.tau)
+        self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
         self.key_until = 0.0
         self.key_flash_index = -1
@@ -98,11 +102,12 @@ class Pet(QWidget):
         self.last_mouse_screen_pos=(x,y)
         self.mouse_screen_pos=(x,y)
         self.last_mouse_activity=now; self.last_activity=now
-        local=self.mapFromGlobal(QPoint(x,y))
-        mouse_rect=QRectF(405,350,145,125)
         if self.mouse_delta.manhattanLength()>1:
+            tx=self.mouse_target.x()+max(-24,min(24,dx))*.16
+            ty=self.mouse_target.y()+max(-20,min(20,dy))*.14
+            self.mouse_target=QPointF(max(322,min(382,tx)),max(266,min(315,ty)))
             self.mouse_reach=1.0
-            self.state="mouse"; self.state_until=now+.45
+            self.state="mouse"; self.state_until=now+.55
         self.update()
 
     def _make_tray(self):
@@ -123,6 +128,9 @@ class Pet(QWidget):
         # The mouse paw eases back naturally when the user's pointer stops.
         target=1.0 if now-self.last_mouse_activity<.22 and self.state=="mouse" else 0.0
         self.mouse_reach += (target-self.mouse_reach)*.12
+        self.mouse_pos += (self.mouse_target-self.mouse_pos)*.24
+        self.breath_phase += .055
+        self.idle_sway_phase += .026
         if self.state=="idle" and now>=self.next_blink:
             self.blink_frame=1; self.blink_clock=0
             self.next_blink=now+random.uniform(2.5,5.0)
@@ -153,14 +161,33 @@ class Pet(QWidget):
         p.setPen(Qt.NoPen); p.setBrush(QColor('#A49A8D')); p.drawRoundedRect(QRectF(x0+69,y0+52,68,4),2,2)
 
     def _draw_mouse(self,p):
-        dx=max(-5,min(5,self.mouse_delta.x()*.12))*self.mouse_reach
-        dy=max(-4,min(4,self.mouse_delta.y()*.12))*self.mouse_reach
-        p.save(); p.translate(dx,dy)
-        p.setPen(QPen(QColor('#292725'),2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin)); p.setBrush(QColor('#6D6963'))
-        body=QPainterPath(); body.moveTo(342,262); body.cubicTo(326,262,320,275,321,294); body.cubicTo(322,314,333,324,345,323); body.cubicTo(358,322,366,310,365,292); body.cubicTo(364,274,357,262,342,262); body.closeSubpath(); p.drawPath(body)
-        p.setPen(QPen(QColor('#D0C1AC'),1.4)); p.drawLine(QPointF(343,264),QPointF(343,286))
-        p.setPen(Qt.NoPen); p.setBrush(QColor('#DCC7A8')); p.drawRoundedRect(QRectF(340,267,6,10),2,2)
+        # The illustrated mouse follows real global pointer deltas with eased motion.
+        x,y=self.mouse_pos.x(),self.mouse_pos.y()
+        angle=max(-9,min(9,self.mouse_delta.x()*.16))*self.mouse_reach
+        p.save()
+        p.translate(x,y)
+        p.rotate(angle)
+        p.setPen(QPen(QColor('#292725'),2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+        p.setBrush(QColor('#6D6963'))
+        body=QPainterPath()
+        body.moveTo(0,-29)
+        body.cubicTo(-16,-29,-23,-17,-22,2)
+        body.cubicTo(-21,22,-11,31,0,31)
+        body.cubicTo(12,31,22,21,22,2)
+        body.cubicTo(23,-17,16,-29,0,-29)
+        body.closeSubpath()
+        p.drawPath(body)
+        p.setPen(QPen(QColor('#D0C1AC'),1.5))
+        p.drawLine(QPointF(0,-27),QPointF(0,-7))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor('#DCC7A8'))
+        p.drawRoundedRect(QRectF(-3,-23,6,10),2,2)
+        if self.mouse_reach>.35:
+            p.setPen(QPen(QColor(226,205,170,170),1.5,Qt.DashLine,Qt.RoundCap))
+            p.drawLine(QPointF(-29,0),QPointF(-35,4))
+            p.drawLine(QPointF(29,0),QPointF(35,4))
         p.restore()
+
     def _draw_face_animation(self,p,dog_rect):
         # Minimal eyelid overlay is only for blinks; keep the original face drawing intact.
         frame=2 if self.state=="sleep" else self.blink_frame
@@ -180,13 +207,20 @@ class Pet(QWidget):
         # Keep the dog, forelegs and paws in one uninterrupted image.
         # A tiny whole-body weight shift suggests interaction without detached limbs.
         now=time.monotonic()
-        bob=0.0
+        bob=math.sin(self.breath_phase)*1.15
+        sway=math.sin(self.idle_sway_phase)*.45 if self.state=="idle" else 0.0
         if self.state=="typing" and now<self.tap_until:
-            bob=-1.0 if self.tap_side==0 else 0.5
+            bob-=1.15 if self.tap_side==0 else .35
         elif self.state=="mouse" and self.mouse_reach>.1:
-            bob=-0.6*self.mouse_reach
-        dog=QRectF(88,2+bob,264,265)
+            bob-=.65*self.mouse_reach
+            sway=max(-1.0,min(1.0,(self.mouse_pos.x()-344)*.035))
+        dog=QRectF(88+sway,2+bob,264,265)
+        p.save()
+        p.translate(220,250)
+        p.rotate(sway*.42)
+        p.translate(-220,-250)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
+        p.restore()
         self._draw_face_animation(p,dog)
         self._draw_keyboard(p)
         self._draw_mouse(p)
