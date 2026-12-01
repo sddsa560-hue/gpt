@@ -28,6 +28,8 @@ jobs:
             right_paw_layer.png
             mouse_paw_layer.png
             source_contour_grid.png
+            left_paw_layer_zoom.png
+            right_paw_layer_zoom.png
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
