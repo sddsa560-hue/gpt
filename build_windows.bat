@@ -1,0 +1,16 @@
+@echo off
+chcp 65001 >nul
+setlocal
+cd /d "%~dp0"
+py -3 -m pip install --upgrade pip || goto :error
+py -3 -m pip install -r requirements.txt || goto :error
+py -3 -m PyInstaller --noconfirm --clean --onefile --windowed --name "铁包金吉娃娃桌宠" --add-data "assets;assets" --collect-all pynput pet.py || goto :error
+set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
+if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if not exist "%ISCC%" goto :error
+"%ISCC%" installer.iss || goto :error
+echo SUCCESS: dist\铁包金吉娃娃桌宠_D盘安装程序.exe
+exit /b 0
+:error
+echo BUILD FAILED
+exit /b 1
