@@ -24,12 +24,12 @@ def main():
     # follows the tan/black fur boundary; the lower and side edges include
     # the original dark paw outline and all toe marks.
     left_points = [
-        (382, 902), (408, 901), (438, 905), (462, 914),
-        (480, 929), (491, 949), (499, 974), (507, 1000),
-        (512, 1023), (507, 1041), (494, 1057), (474, 1068),
-        (450, 1075), (425, 1075), (403, 1068), (385, 1057),
-        (372, 1041), (364, 1023), (360, 1002), (360, 978),
-        (364, 955), (370, 935), (376, 917)
+        (520, 904), (545, 905), (570, 911), (592, 922),
+        (610, 939), (623, 960), (632, 985), (637, 1010),
+        (634, 1032), (624, 1050), (607, 1064), (585, 1073),
+        (560, 1078), (536, 1076), (515, 1068), (498, 1055),
+        (486, 1038), (479, 1018), (476, 995), (478, 972),
+        (485, 950), (497, 930), (508, 914)
     ]
     # Mirror the left-paw contour across the artwork's vertical centerline.
     right_points = [(1280 - x, y) for x, y in left_points]
@@ -61,7 +61,7 @@ def main():
 
     # Coordinate reference for manual contour QA. This is deliberately a
     # diagnostic image, not an automatically accepted segmentation.
-    crop_box = (round(250 * sx), round(700 * sy), round(1030 * sx), round(1140 * sy))
+    crop_box = (round(430 * sx), round(900 * sy), round(850 * sx), round(1180 * sy))
     crop = source.crop(crop_box).convert("RGB")
     scale = 2
     crop = crop.resize((crop.width * scale, crop.height * scale), Image.Resampling.NEAREST)
@@ -69,10 +69,10 @@ def main():
     step = 20 * scale
     for gx in range(0, crop.width, step):
         grid.line((gx, 0, gx, crop.height), fill=(90, 120, 160), width=1)
-        grid.text((gx + 2, 2), str(450 + gx // scale), fill=(255, 255, 0))
+        grid.text((gx + 2, 2), str(430 + gx // scale), fill=(255, 255, 0))
     for gy in range(0, crop.height, step):
         grid.line((0, gy, crop.width, gy), fill=(90, 120, 160), width=1)
-        grid.text((2, gy + 2), str(800 + gy // scale), fill=(255, 255, 0))
+        grid.text((2, gy + 2), str(900 + gy // scale), fill=(255, 255, 0))
     crop.save(ROOT / "source_contour_grid.png")
 
     # Composite QA: body plus the two paw layers must reconstruct the source.
