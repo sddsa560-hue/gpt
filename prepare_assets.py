@@ -32,7 +32,9 @@ def main():
         (485, 950), (497, 930), (508, 914)
     ]
     # Mirror the left-paw contour across the artwork's vertical centerline.
-    right_points = [(1280 - x, y) for x, y in left_points]
+    # The artwork's two front paws are centered around x=670, not x=640.
+    # Mirroring around 1280 was shifting the right paw roughly 50 px too far left.
+    right_points = [(1340 - x, y) for x, y in left_points]
 
     left_mask = make_mask((w, h), [(x * sx, y * sy) for x, y in left_points])
     right_mask = make_mask((w, h), [(x * sx, y * sy) for x, y in right_points])
