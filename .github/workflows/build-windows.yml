@@ -16,6 +16,16 @@ jobs:
       - name: Build app and installer
         shell: cmd
         run: build_windows.bat
+      - name: Upload layer QA preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chihuahua-Paw-Layers-QA
+          path: |
+            segmentation_preview.jpg
+            body_layer.png
+            left_paw_layer.png
+            right_paw_layer.png
+            mouse_paw_layer.png
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
