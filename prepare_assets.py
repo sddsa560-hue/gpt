@@ -31,6 +31,8 @@ def main():
         (372, 1041), (364, 1023), (360, 1002), (360, 978),
         (364, 955), (370, 935), (376, 917)
     ]
+    # Mirror the left-paw contour across the artwork's vertical centerline.
+    right_points = [(1280 - x, y) for x, y in left_points]
 
     left_mask = make_mask((w, h), [(x * sx, y * sy) for x, y in left_points])
     right_mask = make_mask((w, h), [(x * sx, y * sy) for x, y in right_points])
@@ -59,7 +61,7 @@ def main():
 
     # Coordinate reference for manual contour QA. This is deliberately a
     # diagnostic image, not an automatically accepted segmentation.
-    crop_box = (round(360 * sx), round(700 * sy), round(920 * sx), round(1140 * sy))
+    crop_box = (round(250 * sx), round(700 * sy), round(1030 * sx), round(1140 * sy))
     crop = source.crop(crop_box).convert("RGB")
     scale = 2
     crop = crop.resize((crop.width * scale, crop.height * scale), Image.Resampling.NEAREST)
