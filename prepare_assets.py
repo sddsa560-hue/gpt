@@ -23,23 +23,19 @@ def main():
     # Each polygon starts above the leg attachment and follows the outer ink
     # contour, around every toe, then returns along the inner leg contour.
     # The masks are deliberately tight: no broad dilation, blur, or inpainting.
+    # Extract only the lower, visibly articulated front-paw sections.
+    # The cut line is placed across the lower foreleg, below the chest fur,
+    # so the body keeps its shoulder/chest silhouette instead of losing a
+    # large triangular section. Points follow one continuous outer contour.
     left_points = [
-        (414, 790), (433, 803), (450, 829), (463, 861),
-        (478, 897), (492, 934), (506, 970), (519, 1002),
-        (531, 1027), (546, 1044), (566, 1053), (588, 1051),
-        (605, 1039), (617, 1018), (621, 992), (617, 963),
-        (610, 930), (601, 894), (591, 858), (580, 822),
-        (569, 794), (551, 779), (526, 777), (499, 784),
-        (471, 792), (444, 796)
+        (466, 905), (490, 908), (520, 910), (552, 907), (582, 902),
+        (596, 916), (606, 941), (615, 970), (620, 997), (616, 1022),
+        (604, 1042), (585, 1056), (562, 1062), (538, 1060),
+        (517, 1051), (501, 1035), (490, 1013), (480, 985),
+        (472, 955), (466, 928)
     ]
     right_points = [
-        (866, 790), (847, 803), (830, 829), (817, 861),
-        (802, 897), (788, 934), (774, 970), (761, 1002),
-        (749, 1027), (734, 1044), (714, 1053), (692, 1051),
-        (675, 1039), (663, 1018), (659, 992), (663, 963),
-        (670, 930), (679, 894), (689, 858), (700, 822),
-        (711, 794), (729, 779), (754, 777), (781, 784),
-        (809, 792), (836, 796)
+        (1280-x, y) for x, y in left_points
     ]
 
     left_mask = make_mask((w, h), [(x*sx, y*sy) for x, y in left_points])
