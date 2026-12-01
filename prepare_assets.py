@@ -69,10 +69,10 @@ def main():
     step = 20 * scale
     for gx in range(0, crop.width, step):
         grid.line((gx, 0, gx, crop.height), fill=(90, 120, 160), width=1)
-        grid.text((gx + 2, 2), str(360 + gx // scale), fill=(255, 255, 0))
+        grid.text((gx + 2, 2), str(450 + gx // scale), fill=(255, 255, 0))
     for gy in range(0, crop.height, step):
         grid.line((0, gy, crop.width, gy), fill=(90, 120, 160), width=1)
-        grid.text((2, gy + 2), str(700 + gy // scale), fill=(255, 255, 0))
+        grid.text((2, gy + 2), str(800 + gy // scale), fill=(255, 255, 0))
     crop.save(ROOT / "source_contour_grid.png")
 
     # Composite QA: body plus the two paw layers must reconstruct the source.
