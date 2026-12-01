@@ -1,0 +1,23 @@
+name: Build Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build app and installer
+        shell: cmd
+        run: build_windows.bat
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChihuahuaDesktopPet-Windows11-Installer
+          path: dist/铁包金吉娃娃桌宠_D盘安装程序.exe
