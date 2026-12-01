@@ -32,7 +32,7 @@ class Pet(QWidget):
         iw, ih = self.original.width(), self.original.height()
         self.left_paw = self.original.copy(int(iw*.285), int(ih*.705), int(iw*.205), int(ih*.235))
         self.right_paw = self.original.copy(int(iw*.535), int(ih*.705), int(iw*.205), int(ih*.235))
-        self.resize(570, 500)
+        self.resize(440, 360)
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(screen.right()-self.width()-28, screen.bottom()-self.height()-32)
         self.drag_offset = None
@@ -97,7 +97,7 @@ class Pet(QWidget):
         now=time.monotonic()
         if self.last_mouse_screen_pos:
             dx=x-self.last_mouse_screen_pos[0]; dy=y-self.last_mouse_screen_pos[1]
-            self.mouse_delta=QPointF(max(-32,min(32,dx*.7)),max(-22,min(22,dy*.45)))
+            self.mouse_delta=QPointF(max(-40,min(40,dx)),max(-30,min(30,dy)))
         self.last_mouse_screen_pos=(x,y)
         self.mouse_screen_pos=(x,y)
         self.last_mouse_activity=now; self.last_activity=now
@@ -125,7 +125,7 @@ class Pet(QWidget):
             self.state="sleep"
         # The mouse paw eases back naturally when the user's pointer stops.
         target=1.0 if now-self.last_mouse_activity<.22 and self.state=="mouse" else 0.0
-        self.mouse_reach += (target-self.mouse_reach)*.22
+        self.mouse_reach += (target-self.mouse_reach)*.12
         if self.state=="idle" and now>=self.next_blink:
             self.blink_frame=1; self.blink_clock=0
             self.next_blink=now+random.uniform(2.5,5.0)
@@ -138,79 +138,53 @@ class Pet(QWidget):
         self.update()
 
     def _draw_keyboard(self,p):
-        # Small perspective keyboard, positioned in front of the Chihuahua like the reference project.
-        top=QPolygonF([QPointF(32,355),QPointF(374,355),QPointF(408,461),QPointF(8,461)])
-        desk=QPolygonF([QPointF(0,292),QPointF(570,292),QPointF(570,500),QPointF(0,500)])
-        p.setPen(QPen(QColor("#6D5945"),2)); p.setBrush(QColor("#B99B78")); p.drawPolygon(desk)
-        p.setPen(QPen(QColor("#A88966"),1))
-        for gy in (367,486): p.drawLine(QPointF(0,gy),QPointF(570,gy))
-        p.setPen(QPen(QColor("#292827"),3,Qt.SolidLine,Qt.RoundJoin))
-        p.setBrush(QColor("#4A4846")); p.drawPolygon(top)
         self.key_positions={}
-        p.setPen(QPen(QColor("#77716A"),1.2))
-        rows=[
-            ["ESC","1","2","3","4","5","6","7","8","9","0","⌫"],
-            ["TAB","Q","W","E","R","T","Y","U","I","O","P"],
-            ["SHIFT","A","S","D","F","G","H","J","K","L","↵"],
-            ["CTRL","Z","X","C","V","B","N","M","ALT","SPACE"]
-        ]
+        x0,y0,w,h=104,282,205,58
+        shell=QPolygonF([QPointF(x0,y0),QPointF(x0+w-8,y0),QPointF(x0+w,y0+h-5),QPointF(x0+5,y0+h-5)])
+        p.setPen(QPen(QColor('#34302D'),2)); p.setBrush(QColor('#373431')); p.drawPolygon(shell)
+        rows=[['Q','W','E','R','T','Y','U','I','O','P'],['A','S','D','F','G','H','J','K','L'],['Z','X','C','V','B','N','M']]
         for ri,row in enumerate(rows):
-            y=365+ri*22
-            left=22+ri*7
-            available=370-ri*14
-            kw=(available-(len(row)-1)*3)/len(row)
+            keyw=15; gap=3; roww=len(row)*keyw+(len(row)-1)*gap
+            left=x0+(w-roww)/2+ri*1.5
             for ci,label in enumerate(row):
-                x=left+ci*(kw+3)
-                rect=QRectF(x,y,kw,17)
+                xx=left+ci*(keyw+gap); yy=y0+5+ri*16
+                rect=QRectF(xx,yy,keyw,12)
                 pressed=(label==self.active_key and time.monotonic()<self.key_until)
-                self.key_positions[label]=QPointF(x+kw/2,y+8)
-                p.setPen(QPen(QColor("#242322"),1))
-                p.setBrush(QColor("#D7B47F") if pressed else QColor("#77716B"))
-                p.drawRoundedRect(rect,3,3)
-                p.setPen(QColor("#282725") if not pressed else QColor("#fff5df"))
-                p.setFont(QFont("Arial",6 if len(label)>3 else 7,QFont.Bold))
-                p.drawText(rect,Qt.AlignCenter,label)
+                self.key_positions[label]=QPointF(xx+keyw/2,yy+6)
+                p.setPen(QPen(QColor('#201F1E'),.7)); p.setBrush(QColor('#E4C18A') if pressed else QColor('#A49A8D'))
+                p.drawRoundedRect(rect,2,2); p.setPen(QColor('#302B26')); p.setFont(QFont('Arial',6,QFont.Bold)); p.drawText(rect,Qt.AlignCenter,label)
+        p.setPen(Qt.NoPen); p.setBrush(QColor('#A49A8D')); p.drawRoundedRect(QRectF(x0+69,y0+52,68,4),2,2)
 
     def _draw_mouse(self,p):
-        # A compact desk mouse beside the keyboard; it shifts with the pointer's motion.
-        dx=self.mouse_delta.x()*self.mouse_reach
-        dy=self.mouse_delta.y()*self.mouse_reach
+        dx=max(-5,min(5,self.mouse_delta.x()*.12))*self.mouse_reach
+        dy=max(-4,min(4,self.mouse_delta.y()*.12))*self.mouse_reach
         p.save(); p.translate(dx,dy)
-        p.setPen(QPen(QColor("#292827"),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
-        p.setBrush(QColor("#5A5753"))
-        body=QPainterPath(); body.moveTo(462,375)
-        body.cubicTo(430,375,418,403,422,432)
-        body.cubicTo(426,464,451,477,474,464)
-        body.cubicTo(497,451,501,410,484,389)
-        body.cubicTo(478,380,470,375,462,375); body.closeSubpath()
-        p.drawPath(body)
-        p.setPen(QPen(QColor("#BBA27E"),2))
-        p.drawLine(QPointF(462,379),QPointF(462,421))
-        p.setPen(QPen(QColor("#282725"),1)); p.setBrush(QColor("#D6B17D"))
-        p.drawRoundedRect(QRectF(457,384,10,19),4,4)
+        p.setPen(QPen(QColor('#292725'),2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin)); p.setBrush(QColor('#6D6963'))
+        body=QPainterPath(); body.moveTo(342,278); body.cubicTo(326,278,320,291,321,310); body.cubicTo(322,330,333,340,345,339); body.cubicTo(358,338,366,326,365,308); body.cubicTo(364,290,357,278,342,278); body.closeSubpath(); p.drawPath(body)
+        p.setPen(QPen(QColor('#D0C1AC'),1.4)); p.drawLine(QPointF(343,280),QPointF(343,302))
+        p.setPen(Qt.NoPen); p.setBrush(QColor('#DCC7A8')); p.drawRoundedRect(QRectF(340,283,6,10),2,2)
         p.restore()
-
     def _paw_pose(self,side):
         now=time.monotonic()
-        if self.state=="sleep": return (104+side*122,343,0,0)
+        if self.state=="sleep": return (183+side*38,267,0,0)
         if self.mouse_reach>.12 and side==1:
-            return (458+self.mouse_delta.x()*.5,365+self.mouse_delta.y()*.5,-18*self.mouse_reach, self.mouse_reach)
+            return (344+self.mouse_delta.x()*.10,294+self.mouse_delta.y()*.10,-10*self.mouse_reach,self.mouse_reach)
         if self.state=="typing" and now<self.tap_until and side==self.tap_side:
             keypos=self.key_positions.get(self.active_key)
-            target_x=keypos.x() if keypos else 104+side*122
-            target_y=keypos.y()-19 if keypos else 344
+            target_x=keypos.x() if keypos else 160+side*50
+            target_y=keypos.y()-11 if keypos else 273
             return (target_x,target_y,-12 if side==0 else 12,1)
         # Subtle independent idle movement, with different phase and timing per paw.
         phase=self.tick*.12+side*1.8
-        lift=3+abs(math.sin(phase))*3
-        return (104+side*122,337-lift,math.sin(phase)*3,0)
+        lift=1.5+abs(math.sin(phase))*1.8
+        return (177+side*39,270-lift,math.sin(phase)*2,0)
 
     def _draw_paw_sprite(self,p,side):
         sprite=self.left_paw if side==0 else self.right_paw
         x,y,angle,active=self._paw_pose(side)
         # Original paw artwork is reused; no generic vector-paw redraw.
         p.save(); p.translate(x,y); p.rotate(angle)
-        target=QRectF(-43,-37,86,76)
+        target=QRectF(-22,-18,44,38)
         p.drawPixmap(target,sprite,QRectF(sprite.rect()))
         p.restore()
 
@@ -231,7 +205,7 @@ class Pet(QWidget):
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
         # Main Chihuahua drawing stays faithful to the uploaded original.
-        dog=QRectF(78,4,355,324)
+        dog=QRectF(88,2,264,265)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
         self._draw_face_animation(p,dog)
         self._draw_keyboard(p)
@@ -240,14 +214,14 @@ class Pet(QWidget):
         self._draw_paw_sprite(p,0); self._draw_paw_sprite(p,1)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
-            kp=self.key_positions.get(self.active_key,QPointF(100,370))
-            label_rect=QRectF(kp.x()-34,kp.y()-54,68,25)
+            kp=self.key_positions.get(self.active_key,QPointF(180,285))
+            label_rect=QRectF(kp.x()-20,kp.y()-30,40,17)
             p.setPen(QPen(QColor("#3A3127"),1)); p.setBrush(QColor(255,246,222,238))
             p.drawRoundedRect(label_rect,10,10)
             p.setFont(QFont("Microsoft YaHei UI",9,QFont.Bold))
             p.drawText(label_rect,Qt.AlignCenter,self.active_key)
         if self.state=="sleep":
-            p.setPen(QColor("#4D4944")); p.setFont(QFont("Arial",16,QFont.Bold)); p.drawText(405,330,"Z z z")
+            p.setPen(QColor("#4D4944")); p.setFont(QFont("Arial",12,QFont.Bold)); p.drawText(342,260,"Z z z")
         if time.monotonic()<self.bubble_until and self.bubble:
             p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(QRectF(205,18,155,36),14,14)
             p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold)); p.drawText(QRectF(210,18,145,36),Qt.AlignCenter,self.bubble)
