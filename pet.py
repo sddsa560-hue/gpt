@@ -29,7 +29,7 @@ class Pet(QWidget):
         if self.original.isNull():
             QMessageBox.critical(None, "素材丢失", "找不到吉娃娃图片素材，请重新安装。")
             raise SystemExit(1)
-        self.resize(440, 405)
+        self.resize(520, 420)
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(screen.right()-self.width()-28, screen.bottom()-self.height()-32)
         self.drag_offset = None
@@ -44,8 +44,8 @@ class Pet(QWidget):
         self.mouse_delta = QPointF(0, 0)
         self.last_mouse_screen_pos = None
         self.mouse_reach = 0.0
-        self.mouse_target = QPointF(372, 286)
-        self.mouse_pos = QPointF(372, 286)
+        self.mouse_target = QPointF(452, 338)
+        self.mouse_pos = QPointF(452, 338)
         self.breath_phase = random.uniform(0, math.tau)
         self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
@@ -96,7 +96,7 @@ class Pet(QWidget):
         self.last_activity=now; self.active_key=label; self.key_until=now+.38
         kp=self.key_positions.get(label)
         if kp:
-            shoulders=(QPointF(197,211), QPointF(251,211))
+            shoulders=(QPointF(205,218), QPointF(265,218))
             side=0 if kp.x()<220 else 1
             self.active_paw=side
             shoulder=shoulders[side]
@@ -119,7 +119,7 @@ class Pet(QWidget):
         if self.mouse_delta.manhattanLength()>1:
             tx=self.mouse_target.x()+max(-24,min(24,dx))*.16
             ty=self.mouse_target.y()+max(-20,min(20,dy))*.14
-            self.mouse_target=QPointF(max(322,min(382,tx)),max(266,min(315,ty)))
+            self.mouse_target=QPointF(max(424,min(476,tx)),max(318,min(354,ty)))
             self.mouse_reach=1.0
             self.state="mouse"; self.state_until=now+.55
         self.update()
@@ -146,7 +146,7 @@ class Pet(QWidget):
         ny = max(0.0, min(1.0, ny))
         # Keep the illustrated mouse to the right of the keyboard, but let it
         # travel a visible 52 x 18 px range as the real pointer moves.
-        self.mouse_target = QPointF(346.0 + nx * 52.0, 278.0 + ny * 18.0)
+        self.mouse_target = QPointF(432.0 + nx * 40.0, 326.0 + ny * 22.0)
         now = time.monotonic()
         current = (cursor.x(), cursor.y())
         if self.last_mouse_screen_pos is not None:
@@ -191,104 +191,123 @@ class Pet(QWidget):
         self.update()
 
     def _draw_keyboard(self,p):
+        """Front-facing full-size keyboard, laid out in conventional separated blocks."""
         self.key_positions={}
-        # 108-key full-size layout: standard 104 keys plus four macro keys.
-        x0,y0=38,278
-        p.setPen(QPen(QColor('#292725'),2)); p.setBrush(QColor('#34312E'))
-        p.drawRoundedRect(QRectF(x0,y0,364,112),7,7)
-        p.setPen(QPen(QColor('#5B554E'),.8)); p.setBrush(QColor('#514B44'))
-        p.drawRoundedRect(QRectF(x0+3,y0+3,358,106),5,5)
-        def key(label,x,y,w=9.2,h=9.0):
-            rect=QRectF(x,y,w,h)
+        x0,y0,w,h=42,286,374,104
+        p.setPen(QPen(QColor('#22201E'),2)); p.setBrush(QColor('#292827'))
+        p.drawRoundedRect(QRectF(x0,y0,w,h),7,7)
+        p.setPen(QPen(QColor('#69635C'),.8)); p.setBrush(QColor('#45413D'))
+        p.drawRoundedRect(QRectF(x0+3,y0+3,w-6,h-6),5,5)
+
+        def key(label,x,y,kw=8.0,kh=8.0):
+            rect=QRectF(x,y,kw,kh)
             pressed=(label.upper()==self.active_key and time.monotonic()<self.key_until)
-            p.setPen(QPen(QColor('#211F1D'),.65))
-            p.setBrush(QColor('#E7BE80') if pressed else QColor('#B5A99A'))
-            p.drawRoundedRect(rect,1.5,1.5)
-            p.setPen(QColor('#302A25')); p.setFont(QFont('Arial',4 if len(label)>3 else 5,QFont.Bold))
+            p.setPen(QPen(QColor('#201E1C'),.65))
+            p.setBrush(QColor('#E8BD7E') if pressed else QColor('#C7BBAA'))
+            p.drawRoundedRect(rect,1.2,1.2)
+            p.setPen(QColor('#302A25'))
+            p.setFont(QFont('Arial',3 if len(label)>3 else 4,QFont.Bold))
             p.drawText(rect,Qt.AlignCenter,label)
             self.key_positions[label.upper()]=QPointF(rect.center().x(),rect.center().y())
-        # 16 function/system keys.
-        fx=44
+
+        # Standard 104-key layout plus four small macro keys (108 total).
+        # Function row
+        xx=x0+7
         for label in ['Esc']+[f'F{i}' for i in range(1,13)]+['Prt','Scr','Pau']:
-            key(label,fx,y0+7,8.5,7.5); fx+=10.1
-        # 61 alphanumeric keys in five staggered rows.
+            key(label,xx,y0+7,8.2,7.2); xx+=9.7
+        # Main typing block: five staggered rows, with conventional wide modifiers.
         rows=[
-            ['~','1','2','3','4','5','6','7','8','9','0','-','=','Bksp'],
-            ['Tab','Q','W','E','R','T','Y','U','I','O','P','[',']',chr(92)],
-            ['Caps','A','S','D','F','G','H','J','K','L',';',chr(39),'Enter'],
-            ['Shift','Z','X','C','V','B','N','M',',','.','/','Shift'],
-            ['Ctrl','Win','Alt','Space','Alt','Fn','Menu','Ctrl']
+            [('~',8),('1',8),('2',8),('3',8),('4',8),('5',8),('6',8),('7',8),('8',8),('9',8),('0',8),('-',8),('=',8),('Bksp',15)],
+            [('Tab',12),('Q',8),('W',8),('E',8),('R',8),('T',8),('Y',8),('U',8),('I',8),('O',8),('P',8),('[',8),(']',8),('\\',12)],
+            [('Caps',15),('A',8),('S',8),('D',8),('F',8),('G',8),('H',8),('J',8),('K',8),('L',8),(';',8),("'",8),('Enter',17)],
+            [('Shift',19),('Z',8),('X',8),('C',8),('V',8),('B',8),('N',8),('M',8),(',',8),('.',8),('/',8),('Shift',19)],
+            [('Ctrl',12),('Win',9),('Alt',10),('Space',49),('Alt',10),('Fn',9),('Menu',9),('Ctrl',12)]
         ]
-        widths={'Bksp':16,'Tab':13,'Caps':16,'Enter':16,'Shift':19,'Space':48}
-        row_y=y0+20
+        main_x=x0+7; main_y=y0+20
         for ri,row in enumerate(rows):
-            total=sum(widths.get(v,9.2) for v in row)+1.1*(len(row)-1)
-            xx=46+(174-total)/2
-            for label in row:
-                ww=widths.get(label,9.2); key(label,xx,row_y+ri*13,ww,10); xx+=ww+1.1
-        # 10 navigation/arrow keys.
-        nav_x=260
+            total=sum(ww for _,ww in row)+1.0*(len(row)-1)
+            xx=main_x+(158-total)/2
+            for label,ww in row:
+                key(label,xx,main_y+ri*13,ww,9.5); xx+=ww+1.0
+        # Navigation cluster
+        nx=x0+190
         for i,label in enumerate(['Ins','Home','PgU','Del','End','PgD']):
-            key(label,nav_x+(i%3)*10.2,row_y+(i//3)*13,9.2,10)
-        for label,x,y in [('Up',nav_x+10.2,row_y+39),('Left',nav_x,row_y+52),('Down',nav_x+10.2,row_y+52),('Right',nav_x+20.4,row_y+52)]:
-            key(label,x,y,9.2,10)
-        # 17 numeric keypad keys.
-        num_x=302
-        num_rows=[['Num','/','*'],['7','8','9'],['4','5','6'],['1','2','3'],['0','.','Ent']]
+            key(label,nx+(i%3)*9.5,main_y+(i//3)*13,8.5,9.5)
+        for label,x,y in [('Up',nx+9.5,main_y+39),('Left',nx,main_y+52),('Down',nx+9.5,main_y+52),('Right',nx+19,main_y+52)]:
+            key(label,x,y,8.5,9.5)
+        # Numeric keypad
+        kx=x0+232
+        num_rows=[['Num','/','*','-'],['7','8','9'],['4','5','6'],['1','2','3'],['0','.','Ent']]
         for ri,row in enumerate(num_rows):
-            for ci,label in enumerate(row): key(label,num_x+ci*10.2,row_y+ri*13,9.2,10)
-        key('-',num_x+30.6,row_y,9.2,10)
-        key('+',num_x+30.6,row_y+13,9.2,23)
-        key('Ent',num_x+30.6,row_y+39,9.2,23)
-        # Four macro keys complete the 108-key count.
+            for ci,label in enumerate(row):
+                key(label,kx+ci*9.2,main_y+ri*13,8.4,9.5)
+        key('+',kx+27.6,main_y+13,8.4,22)
+        key('Ent',kx+27.6,main_y+39,8.4,22)
+        # Four macro keys are positioned at the far right of the function strip.
         for i,label in enumerate(['M1','M2','M3','M4']):
-            key(label,218+i*10.2,y0+7,9.2,7.5)
+            key(label,x0+300+i*15,y0+7,12,7.2)
 
     def _draw_reaching_paws(self,p):
-        # Continuous rounded foreleg strokes connect shoulder to the target key.
-        shoulders=(QPointF(197,211),QPointF(251,211))
+        """Draw compact, paw-shaped forelimbs; never use a uniform stick stroke."""
+        shoulders=(QPointF(205,218),QPointF(265,218))
         for i,shoulder in enumerate(shoulders):
             reach=self.paw_reach[i]
             if reach.manhattanLength()<2:
                 continue
             end=shoulder+reach
-            bend=QPointF((shoulder.x()+end.x())*.5+(-7 if i==0 else 7),
-                         (shoulder.y()+end.y())*.5-4)
-            path=QPainterPath(shoulder); path.quadTo(bend,end)
+            # Tapered, softly curved limb silhouette with a wider paw at its end.
+            bend=QPointF((shoulder.x()+end.x())*.52+(-5 if i==0 else 5),
+                         (shoulder.y()+end.y())*.48-7)
+            center=QPainterPath(shoulder)
+            center.quadTo(bend,end)
+            outline=QPainterPath()
+            outline.moveTo(shoulder.x()-7,shoulder.y()-3)
+            outline.quadTo(bend.x()-5,bend.y()-7,end.x()-6,end.y()-2)
+            outline.quadTo(end.x()-10,end.y()+4,end.x()-3,end.y()+7)
+            outline.quadTo(end.x()+4,end.y()+9,end.x()+7,end.y()+2)
+            outline.quadTo(bend.x()+6,bend.y()+1,shoulder.x()+7,shoulder.y()+4)
+            outline.closeSubpath()
             p.save()
-            p.setPen(QPen(QColor('#563A2B'),15,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin)); p.drawPath(path)
-            p.setPen(QPen(QColor('#BD875B'),11,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin)); p.drawPath(path)
-            p.setPen(QPen(QColor('#D5A477'),2,Qt.SolidLine,Qt.RoundCap)); p.drawLine(shoulder,end)
-            p.setPen(QPen(QColor('#4B3026'),1)); p.setBrush(QColor('#76503A'))
-            p.drawEllipse(QRectF(end.x()-7,end.y()-4.5,14,9))
+            p.setPen(QPen(QColor('#50382C'),1.2))
+            grad=QBrush(QColor('#A97850'))
+            p.setBrush(grad); p.drawPath(outline)
+            # Warm highlight follows the upper edge, giving fur volume rather than a rod.
+            p.setPen(QPen(QColor('#D6A477'),2.0,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+            p.drawPath(center)
+            # Three small toes and subtle dark nail marks make the endpoint read as a paw.
+            p.setPen(QPen(QColor('#E0B58A'),1.2,Qt.SolidLine,Qt.RoundCap))
+            for t in (-4,0,4):
+                p.drawLine(QPointF(end.x()+t,end.y()+1),QPointF(end.x()+t*.85,end.y()+4))
+            p.setPen(QPen(QColor('#493126'),.8))
+            for t in (-4,0,4):
+                p.drawPoint(QPointF(end.x()+t,end.y()+5))
             p.restore()
 
     def _draw_mouse(self,p):
-        # The illustrated mouse follows real global pointer deltas with eased motion.
+        """Mouse with a paw resting over it; pointer movement carries both together."""
         x,y=self.mouse_pos.x(),self.mouse_pos.y()
         angle=max(-12,min(12,self.mouse_delta.x()*.22))*self.mouse_reach
         p.save()
-        p.translate(x,y)
-        p.rotate(angle)
+        p.translate(x,y); p.rotate(angle)
         p.setPen(QPen(QColor('#292725'),2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
         p.setBrush(QColor('#6D6963'))
         body=QPainterPath()
-        body.moveTo(0,-24)
-        body.cubicTo(-14,-24,-18,-14,-18,1)
-        body.cubicTo(-18,18,-9,25,0,25)
-        body.cubicTo(10,25,18,17,18,1)
-        body.cubicTo(18,-14,14,-24,0,-24)
-        body.closeSubpath()
+        body.moveTo(0,-22); body.cubicTo(-14,-22,-18,-12,-18,2)
+        body.cubicTo(-18,17,-9,23,0,23); body.cubicTo(10,23,18,16,18,2)
+        body.cubicTo(18,-12,14,-22,0,-22); body.closeSubpath()
         p.drawPath(body)
-        p.setPen(QPen(QColor('#D0C1AC'),1.5))
-        p.drawLine(QPointF(0,-22),QPointF(0,-6))
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor('#DCC7A8'))
-        p.drawRoundedRect(QRectF(-2.5,-19,5,8),2,2)
-        if self.mouse_reach>.35:
-            p.setPen(QPen(QColor(226,205,170,170),1.5,Qt.DashLine,Qt.RoundCap))
-            p.drawLine(QPointF(-29,0),QPointF(-35,4))
-            p.drawLine(QPointF(29,0),QPointF(35,4))
+        p.setPen(QPen(QColor('#D0C1AC'),1.5)); p.drawLine(QPointF(0,-20),QPointF(0,-5))
+        p.setPen(Qt.NoPen); p.setBrush(QColor('#DCC7A8'))
+        p.drawRoundedRect(QRectF(-2.5,-17,5,7),2,2)
+        # Forepaw overlaps the rear half of the mouse, with a palm and toe lobes.
+        if self.mouse_reach>.08:
+            p.setPen(QPen(QColor('#50382C'),1))
+            p.setBrush(QColor('#B9875F'))
+            p.drawEllipse(QRectF(-10,-5,20,17))
+            for tx in (-8,-3,3,8):
+                p.drawEllipse(QRectF(tx-2,-10,4,9))
+            p.setPen(QPen(QColor('#E1B58C'),1.2,Qt.SolidLine,Qt.RoundCap))
+            p.drawArc(QRectF(-8,-3,16,12),15*16,150*16)
         p.restore()
 
     def _draw_face_animation(self,p,dog_rect):
@@ -319,8 +338,8 @@ class Pet(QWidget):
         if self.state=="typing" and now<self.tap_until: bob-=.45
         elif self.state=="mouse" and self.mouse_reach>.1:
             bob-=.5*self.mouse_reach
-            sway=max(-1.5,min(1.5,(self.mouse_pos.x()-372)*.05))
-        dog=QRectF(88+sway,2+bob,264,265)
+            sway=max(-1.5,min(1.5,(self.mouse_pos.x()-452)*.05))
+        dog=QRectF(112+sway,2+bob,264,265)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
         self._draw_keyboard(p)
         self._draw_reaching_paws(p)
@@ -328,7 +347,7 @@ class Pet(QWidget):
         self._draw_mouse(p)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
-            kp=self.key_positions.get(self.active_key,QPointF(180,285))
+            kp=self.key_positions.get(self.active_key,QPointF(220,300))
             label_rect=QRectF(kp.x()-20,kp.y()-30,40,17)
             p.setPen(QPen(QColor("#3A3127"),1)); p.setBrush(QColor(255,246,222,238))
             p.drawRoundedRect(label_rect,10,10)
@@ -337,8 +356,8 @@ class Pet(QWidget):
         if self.state=="sleep":
             p.setPen(QColor("#4D4944")); p.setFont(QFont("Arial",12,QFont.Bold)); p.drawText(342,260,"Z z z")
         if time.monotonic()<self.bubble_until and self.bubble:
-            p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(QRectF(205,18,155,36),14,14)
-            p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold)); p.drawText(QRectF(210,18,145,36),Qt.AlignCenter,self.bubble)
+            p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(QRectF(260,18,155,36),14,14)
+            p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold)); p.drawText(QRectF(265,18,145,36),Qt.AlignCenter,self.bubble)
         p.end()
 
     def contextMenuEvent(self,event): self._menu().exec(event.globalPos())
