@@ -175,21 +175,22 @@ class Pet(QWidget):
 
     def _draw_keyboard(self,p):
         self.key_positions={}
-        x0,y0,w,h=104,266,205,58
+        # Compact keyboard sits under the original front paws.
+        x0,y0,w,h=112,247,185,49
         shell=QPolygonF([QPointF(x0,y0),QPointF(x0+w-8,y0),QPointF(x0+w,y0+h-5),QPointF(x0+5,y0+h-5)])
         p.setPen(QPen(QColor('#34302D'),2)); p.setBrush(QColor('#373431')); p.drawPolygon(shell)
         rows=[['Q','W','E','R','T','Y','U','I','O','P'],['A','S','D','F','G','H','J','K','L'],['Z','X','C','V','B','N','M']]
         for ri,row in enumerate(rows):
-            keyw=15; gap=3; roww=len(row)*keyw+(len(row)-1)*gap
+            keyw=13; gap=3; roww=len(row)*keyw+(len(row)-1)*gap
             left=x0+(w-roww)/2+ri*1.5
             for ci,label in enumerate(row):
-                xx=left+ci*(keyw+gap); yy=y0+5+ri*16
-                rect=QRectF(xx,yy,keyw,12)
+                xx=left+ci*(keyw+gap); yy=y0+4+ri*13
+                rect=QRectF(xx,yy,keyw,10)
                 pressed=(label==self.active_key and time.monotonic()<self.key_until)
-                self.key_positions[label]=QPointF(xx+keyw/2,yy+6)
+                self.key_positions[label]=QPointF(xx+keyw/2,yy+5)
                 p.setPen(QPen(QColor('#201F1E'),.7)); p.setBrush(QColor('#E4C18A') if pressed else QColor('#A49A8D'))
                 p.drawRoundedRect(rect,2,2); p.setPen(QColor('#302B26')); p.setFont(QFont('Arial',6,QFont.Bold)); p.drawText(rect,Qt.AlignCenter,label)
-        p.setPen(Qt.NoPen); p.setBrush(QColor('#A49A8D')); p.drawRoundedRect(QRectF(x0+69,y0+52,68,4),2,2)
+        p.setPen(Qt.NoPen); p.setBrush(QColor('#A49A8D')); p.drawRoundedRect(QRectF(x0+62,y0+44,62,3),2,2)
 
     def _draw_mouse(self,p):
         # The illustrated mouse follows real global pointer deltas with eased motion.
@@ -247,6 +248,9 @@ class Pet(QWidget):
             # Move/lean the WHOLE original Chihuahua sprite together. No paw cutouts.
             sway=max(-3.0,min(3.0,(self.mouse_pos.x()-372)*.10))
         dog=QRectF(88+sway,2+bob,264,265)
+        # Keyboard is painted first; the intact dog sprite then overlaps it,
+        # so the paws visibly rest on the keys rather than floating above them.
+        self._draw_keyboard(p)
         p.save()
         p.translate(220,250)
         p.rotate(sway*.55)
@@ -254,7 +258,6 @@ class Pet(QWidget):
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
         p.restore()
         self._draw_face_animation(p,dog)
-        self._draw_keyboard(p)
         self._draw_mouse(p)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
