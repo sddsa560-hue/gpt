@@ -43,6 +43,7 @@ class Pet(QWidget):
         self.last_activity = time.monotonic()
         self.last_mouse_activity = 0.0
         self.mouse_screen_pos = None
+        self.key_positions = {}
         self.mouse_delta = QPointF(0, 0)
         self.last_mouse_screen_pos = None
         self.mouse_reach = 0.0
@@ -102,9 +103,9 @@ class Pet(QWidget):
         self.last_mouse_activity=now; self.last_activity=now
         local=self.mapFromGlobal(QPoint(x,y))
         mouse_rect=QRectF(405,350,145,125)
-        if mouse_rect.adjusted(-40,-40,40,40).contains(QPointF(local)):
+        if self.mouse_delta.manhattanLength()>1:
             self.mouse_reach=1.0
-            self.state="mouse"; self.state_until=now+1.2
+            self.state="mouse"; self.state_until=now+.45
         self.update()
 
     def _make_tray(self):
@@ -139,8 +140,13 @@ class Pet(QWidget):
     def _draw_keyboard(self,p):
         # Small perspective keyboard, positioned in front of the Chihuahua like the reference project.
         top=QPolygonF([QPointF(32,355),QPointF(374,355),QPointF(408,461),QPointF(8,461)])
+        desk=QPolygonF([QPointF(0,342),QPointF(570,342),QPointF(570,500),QPointF(0,500)])
+        p.setPen(QPen(QColor("#6D5945"),2)); p.setBrush(QColor("#B99B78")); p.drawPolygon(desk)
+        p.setPen(QPen(QColor("#A88966"),1))
+        for gy in (367,486): p.drawLine(QPointF(0,gy),QPointF(570,gy))
         p.setPen(QPen(QColor("#292827"),3,Qt.SolidLine,Qt.RoundJoin))
         p.setBrush(QColor("#4A4846")); p.drawPolygon(top)
+        self.key_positions={}
         p.setPen(QPen(QColor("#77716A"),1.2))
         rows=[
             ["ESC","1","2","3","4","5","6","7","8","9","0","⌫"],
@@ -157,6 +163,7 @@ class Pet(QWidget):
                 x=left+ci*(kw+3)
                 rect=QRectF(x,y,kw,17)
                 pressed=(label==self.active_key and time.monotonic()<self.key_until)
+                self.key_positions[label]=QPointF(x+kw/2,y+8)
                 p.setPen(QPen(QColor("#242322"),1))
                 p.setBrush(QColor("#D7B47F") if pressed else QColor("#77716B"))
                 p.drawRoundedRect(rect,3,3)
@@ -187,9 +194,12 @@ class Pet(QWidget):
         now=time.monotonic()
         if self.state=="sleep": return (104+side*122,343,0,0)
         if self.mouse_reach>.12 and side==1:
-            return (448+self.mouse_delta.x()*.5,369+self.mouse_delta.y()*.5,-18*self.mouse_reach, self.mouse_reach)
+            return (458+self.mouse_delta.x()*.5,365+self.mouse_delta.y()*.5,-18*self.mouse_reach, self.mouse_reach)
         if self.state=="typing" and now<self.tap_until and side==self.tap_side:
-            return (104+side*122,333,-12 if side==0 else 12,1)
+            keypos=self.key_positions.get(self.active_key)
+            target_x=keypos.x() if keypos else 104+side*122
+            target_y=keypos.y()-19 if keypos else 344
+            return (target_x,target_y,-12 if side==0 else 12,1)
         # Subtle independent idle movement, with different phase and timing per paw.
         phase=self.tick*.12+side*1.8
         lift=3+abs(math.sin(phase))*3
@@ -230,10 +240,12 @@ class Pet(QWidget):
         self._draw_paw_sprite(p,0); self._draw_paw_sprite(p,1)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
+            kp=self.key_positions.get(self.active_key,QPointF(100,370))
+            label_rect=QRectF(kp.x()-34,kp.y()-54,68,25)
             p.setPen(QPen(QColor("#3A3127"),1)); p.setBrush(QColor(255,246,222,238))
-            p.drawRoundedRect(QRectF(90,310,90,31),12,12)
-            p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold))
-            p.drawText(QRectF(90,310,90,31),Qt.AlignCenter,self.active_key)
+            p.drawRoundedRect(label_rect,10,10)
+            p.setFont(QFont("Microsoft YaHei UI",9,QFont.Bold))
+            p.drawText(label_rect,Qt.AlignCenter,self.active_key)
         if self.state=="sleep":
             p.setPen(QColor("#4D4944")); p.setFont(QFont("Arial",16,QFont.Bold)); p.drawText(405,330,"Z z z")
         if time.monotonic()<self.bubble_until and self.bubble:
