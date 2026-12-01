@@ -140,7 +140,7 @@ class Pet(QWidget):
     def _draw_keyboard(self,p):
         # Small perspective keyboard, positioned in front of the Chihuahua like the reference project.
         top=QPolygonF([QPointF(32,355),QPointF(374,355),QPointF(408,461),QPointF(8,461)])
-        desk=QPolygonF([QPointF(0,342),QPointF(570,342),QPointF(570,500),QPointF(0,500)])
+        desk=QPolygonF([QPointF(0,292),QPointF(570,292),QPointF(570,500),QPointF(0,500)])
         p.setPen(QPen(QColor("#6D5945"),2)); p.setBrush(QColor("#B99B78")); p.drawPolygon(desk)
         p.setPen(QPen(QColor("#A88966"),1))
         for gy in (367,486): p.drawLine(QPointF(0,gy),QPointF(570,gy))
@@ -203,7 +203,7 @@ class Pet(QWidget):
         # Subtle independent idle movement, with different phase and timing per paw.
         phase=self.tick*.12+side*1.8
         lift=3+abs(math.sin(phase))*3
-        return (104+side*122,350-lift,math.sin(phase)*3,0)
+        return (104+side*122,337-lift,math.sin(phase)*3,0)
 
     def _draw_paw_sprite(self,p,side):
         sprite=self.left_paw if side==0 else self.right_paw
@@ -231,7 +231,7 @@ class Pet(QWidget):
     def paintEvent(self,event):
         p=QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
         # Main Chihuahua drawing stays faithful to the uploaded original.
-        dog=QRectF(78,4,355,354)
+        dog=QRectF(78,4,355,324)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
         self._draw_face_animation(p,dog)
         self._draw_keyboard(p)
