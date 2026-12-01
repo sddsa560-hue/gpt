@@ -20,7 +20,7 @@ class Pet(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
-        self.original = QPixmap(resource_path("assets/chihuahua_iron_brown.webp"))
+        self.original = QPixmap(resource_path("a6451fb3-158c-4089-914c-857a3a529295.png"))
         if self.original.isNull():
             QMessageBox.critical(None, "素材丢失", "找不到吉娃娃图片素材，请重新安装。")
             raise SystemExit(1)
