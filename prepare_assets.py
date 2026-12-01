@@ -24,16 +24,13 @@ def main():
     # follows the tan/black fur boundary; the lower and side edges include
     # the original dark paw outline and all toe marks.
     left_points = [
-        (525, 905), (514, 913), (503, 926), (493, 942),
-        (484, 960), (476, 981), (468, 1005), (460, 1028),
-        (462, 1040), (475, 1049), (494, 1059), (518, 1068),
-        (543, 1075), (570, 1078), (594, 1074), (614, 1065),
-        (628, 1051), (636, 1035), (636, 1018), (630, 997),
-        (622, 975), (611, 954), (598, 936), (583, 922),
-        (566, 912), (548, 907)
+        (382, 902), (408, 901), (438, 905), (462, 914),
+        (480, 929), (491, 949), (499, 974), (507, 1000),
+        (512, 1023), (507, 1041), (494, 1057), (474, 1068),
+        (450, 1075), (425, 1075), (403, 1068), (385, 1057),
+        (372, 1041), (364, 1023), (360, 1002), (360, 978),
+        (364, 955), (370, 935), (376, 917)
     ]
-    # The artwork is approximately mirrored around x=640.
-    right_points = [(1280 - x, y) for x, y in left_points]
 
     left_mask = make_mask((w, h), [(x * sx, y * sy) for x, y in left_points])
     right_mask = make_mask((w, h), [(x * sx, y * sy) for x, y in right_points])
@@ -99,9 +96,12 @@ def main():
         paw = Image.open(ROOT / name).convert("RGBA")
         alpha_bg = Image.new("RGBA", paw.size, (205, 205, 205, 255))
         alpha_bg.alpha_composite(paw)
-        box = (round(420 * sx), round(875 * sy), round(860 * sx), round(1100 * sy))
+        if name.startswith("left_"):
+            box = (round(340 * sx), round(885 * sy), round(550 * sx), round(1100 * sy))
+        else:
+            box = (round(730 * sx), round(885 * sy), round(940 * sx), round(1100 * sy))
         crop = alpha_bg.crop(box)
-        crop.resize((crop.width * 2, crop.height * 2), Image.Resampling.NEAREST).save(
+        crop.resize((crop.width * 3, crop.height * 3), Image.Resampling.NEAREST).save(
             ROOT / name.replace(".png", "_zoom.png")
         )
 
