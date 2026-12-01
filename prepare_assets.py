@@ -39,16 +39,21 @@ def main():
     rgb=cv2.cvtColor(rgba[:,:,:3],cv2.COLOR_RGB2BGR)
     alpha=rgba[:,:,3]
     combined=np.maximum(np.array(masks[0]),np.array(masks[1]))
-    # Fill the removed leg areas from nearby body texture for a clean movable base.
-    # Keep the source alpha channel unchanged so the transparent background stays transparent.
-    repaired=cv2.inpaint(rgb,combined,9,cv2.INPAINT_TELEA)
+    # Expand ONLY the body-removal mask beyond the ink contour. This prevents
+    # dark outline remnants from being left on the stationary torso layer.
+    kernel=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(25,25))
+    body_remove=cv2.dilate(combined,kernel,iterations=1)
+    # A wider Telea radius blends the charcoal fur texture across the removed limbs.
+    repaired=cv2.inpaint(rgb,body_remove,21,cv2.INPAINT_TELEA)
     body=np.dstack((cv2.cvtColor(repaired,cv2.COLOR_BGR2RGB),alpha))
     Image.fromarray(body.astype(np.uint8),"RGBA").save(ROOT/"body_layer.png")
 
     for name,mask in zip(("left_paw_layer.png","right_paw_layer.png"),masks):
-        # Preserve the exact original RGB values and use only the hand-authored alpha mask.
+        # Keep original artwork pixels; soften only the alpha edge by 0.7 px
+        # to avoid a hard polygon cut while preserving the ink outline.
         layer=rgba.copy()
-        layer[:,:,3]=np.minimum(layer[:,:,3],np.array(mask,dtype=np.uint8))
+        soft=cv2.GaussianBlur(np.array(mask,dtype=np.uint8),(3,3),0.55)
+        layer[:,:,3]=np.minimum(layer[:,:,3],soft)
         Image.fromarray(layer,"RGBA").save(ROOT/name)
 
     # Compact mouse overlay is cropped from the bottom pad of the same original paw.
