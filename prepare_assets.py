@@ -99,9 +99,9 @@ def main():
         alpha_bg = Image.new("RGBA", paw.size, (205, 205, 205, 255))
         alpha_bg.alpha_composite(paw)
         if name.startswith("left_"):
-            box = (round(340 * sx), round(885 * sy), round(550 * sx), round(1100 * sy))
+            box = (round(450 * sx), round(885 * sy), round(660 * sx), round(1100 * sy))
         else:
-            box = (round(730 * sx), round(885 * sy), round(940 * sx), round(1100 * sy))
+            box = (round(620 * sx), round(885 * sy), round(850 * sx), round(1100 * sy))
         crop = alpha_bg.crop(box)
         crop.resize((crop.width * 3, crop.height * 3), Image.Resampling.NEAREST).save(
             ROOT / name.replace(".png", "_zoom.png")
