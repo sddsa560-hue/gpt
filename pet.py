@@ -16,7 +16,7 @@ class InputBridge(QObject):
     mouse_moved = Signal(int, int)
 
 class Pet(QWidget):
-    """A Chihuahua at a miniature keyboard and mouse desk, with independent paw choreography."""
+    """A Chihuahua at a miniature desk. The original dog image is always drawn as one intact sprite."""
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_NAME)
@@ -44,8 +44,8 @@ class Pet(QWidget):
         self.mouse_delta = QPointF(0, 0)
         self.last_mouse_screen_pos = None
         self.mouse_reach = 0.0
-        self.mouse_target = QPointF(344, 292)
-        self.mouse_pos = QPointF(344, 292)
+        self.mouse_target = QPointF(372, 286)
+        self.mouse_pos = QPointF(372, 286)
         self.breath_phase = random.uniform(0, math.tau)
         self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
@@ -68,22 +68,23 @@ class Pet(QWidget):
         self.tray=None; self._make_tray()
 
     def _start_input_listeners(self):
+        # Keyboard events use pynput. Mouse animation does NOT depend on a
+        # global pynput hook; animate() polls QCursor.pos() directly instead.
+        self.keyboard_listener = None
+        self.mouse_listener = None
         try:
-            from pynput import keyboard, mouse
+            from pynput import keyboard
             def key_down(key):
                 try:
                     label = key.char if key.char else str(key).replace("Key.", "").upper()
                 except Exception:
                     label = str(key).replace("Key.", "").upper()
                 self.bridge.key_pressed.emit(label[:12])
-            def mouse_move(x,y):
-                self.bridge.mouse_moved.emit(int(x),int(y))
-            self.keyboard_listener=keyboard.Listener(on_press=key_down)
-            self.mouse_listener=mouse.Listener(on_move=mouse_move)
-            self.keyboard_listener.daemon=True; self.mouse_listener.daemon=True
-            self.keyboard_listener.start(); self.mouse_listener.start()
-        except Exception:
-            self.keyboard_listener=None; self.mouse_listener=None
+            self.keyboard_listener = keyboard.Listener(on_press=key_down)
+            self.keyboard_listener.daemon = True
+            self.keyboard_listener.start()
+        except Exception as exc:
+            self.listener_error = str(exc)
 
     def on_key(self,label):
         now=time.monotonic()
@@ -118,8 +119,38 @@ class Pet(QWidget):
     def _say(self,text,seconds=2):
         self.bubble=text; self.bubble_until=time.monotonic()+seconds
 
+    def _poll_cursor_for_mouse(self):
+        # Map the real Windows cursor position to a clearly visible desk area.
+        # Polling avoids silent pynput mouse-hook failures and tiny delta drift.
+        cursor = QCursor.pos()
+        screen = QApplication.screenAt(cursor) or QApplication.primaryScreen()
+        if screen is None:
+            return
+        area = screen.geometry()
+        nx = 0.0 if area.width() <= 1 else (cursor.x() - area.left()) / float(area.width() - 1)
+        ny = 0.0 if area.height() <= 1 else (cursor.y() - area.top()) / float(area.height() - 1)
+        nx = max(0.0, min(1.0, nx))
+        ny = max(0.0, min(1.0, ny))
+        # Keep the illustrated mouse to the right of the keyboard, but let it
+        # travel a visible 52 x 18 px range as the real pointer moves.
+        self.mouse_target = QPointF(346.0 + nx * 52.0, 278.0 + ny * 18.0)
+        now = time.monotonic()
+        current = (cursor.x(), cursor.y())
+        if self.last_mouse_screen_pos is not None:
+            dx = current[0] - self.last_mouse_screen_pos[0]
+            dy = current[1] - self.last_mouse_screen_pos[1]
+            if abs(dx) + abs(dy) > 1:
+                self.mouse_delta = QPointF(max(-40, min(40, dx)), max(-30, min(30, dy)))
+                self.last_mouse_activity = now
+                self.last_activity = now
+                self.mouse_reach = 1.0
+                self.state = "mouse"
+                self.state_until = now + .42
+        self.last_mouse_screen_pos = current
+
     def animate(self):
         if self.paused or self.drag_offset is not None: return
+        self._poll_cursor_for_mouse()
         now=time.monotonic(); self.tick+=1
         if now>self.state_until and self.state not in ("sleep","idle"):
             self.state="idle"
@@ -128,7 +159,7 @@ class Pet(QWidget):
         # The mouse paw eases back naturally when the user's pointer stops.
         target=1.0 if now-self.last_mouse_activity<.22 and self.state=="mouse" else 0.0
         self.mouse_reach += (target-self.mouse_reach)*.12
-        self.mouse_pos += (self.mouse_target-self.mouse_pos)*.24
+        self.mouse_pos += (self.mouse_target-self.mouse_pos)*.34
         self.breath_phase += .055
         self.idle_sway_phase += .026
         if self.state=="idle" and now>=self.next_blink:
@@ -163,25 +194,25 @@ class Pet(QWidget):
     def _draw_mouse(self,p):
         # The illustrated mouse follows real global pointer deltas with eased motion.
         x,y=self.mouse_pos.x(),self.mouse_pos.y()
-        angle=max(-9,min(9,self.mouse_delta.x()*.16))*self.mouse_reach
+        angle=max(-12,min(12,self.mouse_delta.x()*.22))*self.mouse_reach
         p.save()
         p.translate(x,y)
         p.rotate(angle)
         p.setPen(QPen(QColor('#292725'),2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
         p.setBrush(QColor('#6D6963'))
         body=QPainterPath()
-        body.moveTo(0,-29)
-        body.cubicTo(-16,-29,-23,-17,-22,2)
-        body.cubicTo(-21,22,-11,31,0,31)
-        body.cubicTo(12,31,22,21,22,2)
-        body.cubicTo(23,-17,16,-29,0,-29)
+        body.moveTo(0,-24)
+        body.cubicTo(-14,-24,-18,-14,-18,1)
+        body.cubicTo(-18,18,-9,25,0,25)
+        body.cubicTo(10,25,18,17,18,1)
+        body.cubicTo(18,-14,14,-24,0,-24)
         body.closeSubpath()
         p.drawPath(body)
         p.setPen(QPen(QColor('#D0C1AC'),1.5))
-        p.drawLine(QPointF(0,-27),QPointF(0,-7))
+        p.drawLine(QPointF(0,-22),QPointF(0,-6))
         p.setPen(Qt.NoPen)
         p.setBrush(QColor('#DCC7A8'))
-        p.drawRoundedRect(QRectF(-3,-23,6,10),2,2)
+        p.drawRoundedRect(QRectF(-2.5,-19,5,8),2,2)
         if self.mouse_reach>.35:
             p.setPen(QPen(QColor(226,205,170,170),1.5,Qt.DashLine,Qt.RoundCap))
             p.drawLine(QPointF(-29,0),QPointF(-35,4))
@@ -212,12 +243,13 @@ class Pet(QWidget):
         if self.state=="typing" and now<self.tap_until:
             bob-=1.15 if self.tap_side==0 else .35
         elif self.state=="mouse" and self.mouse_reach>.1:
-            bob-=.65*self.mouse_reach
-            sway=max(-1.0,min(1.0,(self.mouse_pos.x()-344)*.035))
+            bob-=.8*self.mouse_reach
+            # Move/lean the WHOLE original Chihuahua sprite together. No paw cutouts.
+            sway=max(-3.0,min(3.0,(self.mouse_pos.x()-372)*.10))
         dog=QRectF(88+sway,2+bob,264,265)
         p.save()
         p.translate(220,250)
-        p.rotate(sway*.42)
+        p.rotate(sway*.55)
         p.translate(-220,-250)
         p.drawPixmap(dog,self.original,QRectF(self.original.rect()))
         p.restore()
