@@ -1,4 +1,5 @@
 from pathlib import Path
+import base64
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -16,6 +17,10 @@ def make_mask(size, points):
     return hi.resize((w, h), Image.Resampling.LANCZOS)
 
 def main():
+    # Restore the two exact raster sprites cropped from the supplied one-frame reference.
+    for asset in ("keyboard_ref", "mouse_ref"):
+        encoded = (ROOT / f"{asset}.b64").read_text(encoding="ascii")
+        (ROOT / f"{asset}.png").write_bytes(base64.b64decode(encoded))
     source = Image.open(SOURCE).convert("RGBA")
     w, h = source.size
     sx, sy = w / 1280.0, h / 1199.0
