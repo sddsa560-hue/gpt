@@ -30,6 +30,9 @@ jobs:
             source_contour_grid.png
             left_paw_layer_zoom.png
             right_paw_layer_zoom.png
+            keyboard_ref.png
+            mouse_ref.png
+            desk_layout_preview.jpg
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
