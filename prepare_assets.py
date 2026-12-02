@@ -23,13 +23,14 @@ def main():
     # Trace the two small front paws visible below the chest. The top edge
     # follows the tan/black fur boundary; the lower and side edges include
     # the original dark paw outline and all toe marks.
+    # Cut at the ankle/foot transition: retain the rounded paw and toe marks,
+    # but exclude the dark upper leg/chest fur above this boundary.
     left_points = [
-        (520, 904), (545, 905), (570, 911), (592, 922),
-        (610, 939), (623, 960), (632, 985), (637, 1010),
-        (634, 1032), (624, 1050), (607, 1064), (585, 1073),
-        (560, 1078), (536, 1076), (515, 1068), (498, 1055),
-        (486, 1038), (479, 1018), (476, 995), (478, 972),
-        (485, 950), (497, 930), (508, 914)
+        (492, 1007), (500, 998), (514, 991), (532, 988),
+        (552, 989), (574, 990), (594, 989), (612, 992),
+        (628, 1001), (637, 1017), (635, 1035), (625, 1051),
+        (608, 1065), (585, 1074), (560, 1079), (536, 1077),
+        (515, 1069), (498, 1056), (486, 1039), (479, 1020)
     ]
     # Mirror the left-paw contour across the artwork's vertical centerline.
     # The artwork's two front paws are centered around x=670, not x=640.
