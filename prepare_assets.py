@@ -83,6 +83,21 @@ def main():
         grid.text((2, gy + 2), str(900 + gy // scale), fill=(255, 255, 0))
     crop.save(ROOT / "source_contour_grid.png")
 
+    # Full desk-layout preview: use the same positions and layer order as Pet.paintEvent.
+    desk = Image.new("RGBA", (520, 420), (34, 34, 34, 255))
+    dog_box = (112, 85, 264, 265)
+    body_sprite = body_img.resize((dog_box[2], dog_box[3]), Image.Resampling.LANCZOS)
+    desk.alpha_composite(body_sprite, (dog_box[0], dog_box[1]))
+    keyboard = Image.open(ROOT / "keyboard_ref.png").convert("RGBA")
+    desk.alpha_composite(keyboard.resize((312, 67), Image.Resampling.LANCZOS), (100, 312))
+    for paw_name in ("left_paw_layer.png", "right_paw_layer.png"):
+        paw_sprite = Image.open(ROOT / paw_name).convert("RGBA").resize(
+            (dog_box[2], dog_box[3]), Image.Resampling.LANCZOS)
+        desk.alpha_composite(paw_sprite, (dog_box[0], dog_box[1]))
+    mouse = Image.open(ROOT / "mouse_ref.png").convert("RGBA")
+    desk.alpha_composite(mouse.resize((55, 55), Image.Resampling.LANCZOS), (53, 302))
+    desk.convert("RGB").save(ROOT / "desk_layout_preview.jpg", quality=96)
+
     # Composite QA: body plus the two paw layers must reconstruct the source.
     preview = Image.new("RGBA", (w, h), (242, 238, 230, 255))
     preview.alpha_composite(body_img)
