@@ -32,8 +32,11 @@ class Pet(QWidget):
             QPixmap(resource_path("right_paw_layer.png")),
         ]
         self.mouse_paw = QPixmap(resource_path("mouse_paw_layer.png"))
+        self.keyboard_image = QPixmap(resource_path("keyboard_ref.png"))
+        self.mouse_image = QPixmap(resource_path("mouse_ref.png"))
         if (self.original.isNull() or self.body_layer.isNull()
-                or any(paw.isNull() for paw in self.paw_images) or self.mouse_paw.isNull()):
+                or any(paw.isNull() for paw in self.paw_images) or self.mouse_paw.isNull()
+                or self.keyboard_image.isNull() or self.mouse_image.isNull()):
             QMessageBox.critical(None, "素材丢失", "吉娃娃分层素材不完整，请重新安装。")
             raise SystemExit(1)
         self.resize(520, 420)
@@ -51,8 +54,8 @@ class Pet(QWidget):
         self.mouse_delta = QPointF(0, 0)
         self.last_mouse_screen_pos = None
         self.mouse_reach = 0.0
-        self.mouse_target = QPointF(92, 354)
-        self.mouse_pos = QPointF(92, 354)
+        self.mouse_target = QPointF(80, 330)
+        self.mouse_pos = QPointF(80, 330)
         self.breath_phase = random.uniform(0, math.tau)
         self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
@@ -126,7 +129,7 @@ class Pet(QWidget):
         if self.mouse_delta.manhattanLength()>1:
             tx=self.mouse_target.x()+max(-24,min(24,dx))*.16
             ty=self.mouse_target.y()+max(-20,min(20,dy))*.14
-            self.mouse_target=QPointF(max(424,min(476,tx)),max(318,min(354,ty)))
+            self.mouse_target=QPointF(max(56,min(106,tx)),max(306,min(354,ty)))
             self.mouse_reach=1.0
             self.state="mouse"; self.state_until=now+.55
         self.update()
@@ -153,7 +156,8 @@ class Pet(QWidget):
         ny = max(0.0, min(1.0, ny))
         # Keep the illustrated mouse to the right of the keyboard, but let it
         # travel a visible 52 x 18 px range as the real pointer moves.
-        self.mouse_target = QPointF(68.0 + nx * 42.0, 338.0 + ny * 24.0)
+        # Match the reference: the mouse sits to the LEFT of the keyboard.
+        self.mouse_target = QPointF(56.0 + nx * 48.0, 306.0 + ny * 48.0)
         now = time.monotonic()
         current = (cursor.x(), cursor.y())
         if self.last_mouse_screen_pos is not None:
@@ -198,64 +202,25 @@ class Pet(QWidget):
         self.update()
 
     def _draw_keyboard(self,p):
-        """Compact low-profile trapezoid; keyboard and key rows follow the supplied reference orientation."""
-        self.key_positions={}
-        p.save()
-        # Reference proportions: narrow rear edge, wider front edge, shallow depth.
-        x0,y0=104.0,304.0
-        shell=QPolygonF([
-            QPointF(x0+19,y0), QPointF(x0+286,y0),
-            QPointF(x0+304,y0+52), QPointF(x0+1,y0+52)
-        ])
-        p.setPen(QPen(QColor("#211F1D"),2))
-        p.setBrush(QColor("#292725"))
-        p.drawPolygon(shell)
-        inner=QPolygonF([
-            QPointF(x0+23,y0+4), QPointF(x0+282,y0+4),
-            QPointF(x0+294,y0+43), QPointF(x0+10,y0+43)
-        ])
-        p.setPen(QPen(QColor("#625B53"),.8))
-        p.setBrush(QColor("#45413C"))
-        p.drawPolygon(inner)
-
-        # Keycaps are laid out in perspective: upper rows are narrower and
-        # closer together; lower rows widen toward the viewer.
-        rows=[
-            ["Esc","1","2","3","4","5","6","7","8","9","0","-","=","⌫"],
-            ["Tab","Q","W","E","R","T","Y","U","I","O","P","[","]"],
-            ["Caps","A","S","D","F","G","H","J","K","L",";","↵"],
-            ["Shift","Z","X","C","V","B","N","M",",",".","/","Shift"],
-            ["Ctrl","Fn","Alt","Space","Alt","Ctrl"]
-        ]
-        widths=[
-            [13,13,13,13,13,13,13,13,13,13,13,13,13,20],
-            [17]+[13]*12,
-            [20]+[13]*10+[20],
-            [25]+[13]*9+[25,25],
-            [18,16,18,78,18,18]
-        ]
-        ys=[y0+7,y0+16,y0+25,y0+34,y0+42]
-        for ri,row in enumerate(rows):
-            row_widths=widths[ri]
-            total=sum(row_widths)+(len(row)-1)*2
-            # Perspective widening is encoded in the row width, not by rotating the case.
-            left=x0+(304-total)/2
-            for ci,label in enumerate(row):
-                kw=row_widths[ci]
-                kh=6.3 if ri<4 else 6.0
-                xx=left
-                yy=ys[ri]
-                rect=QRectF(xx,yy,kw,kh)
-                pressed=(label.upper()==self.active_key and time.monotonic()<self.key_until)
-                p.setPen(QPen(QColor("#211E1B"),.55))
-                p.setBrush(QColor("#E8BD7E") if pressed else QColor("#C9BDAE"))
-                p.drawRoundedRect(rect,1.0,1.0)
-                p.setPen(QColor("#302A25"))
-                p.setFont(QFont("Arial",3 if ri<4 else 3,QFont.Bold))
-                p.drawText(rect,Qt.AlignCenter,label)
-                self.key_positions[label.upper()]=QPointF(rect.center().x(),rect.center().y())
-                left+=kw+2
-        p.restore()
+        """Use the supplied one-frame reference pixels; do not redraw or approximate the keyboard."""
+        self.key_positions = {
+            "ESC": QPointF(130, 319), "1": QPointF(151, 319), "2": QPointF(168, 319),
+            "3": QPointF(184, 319), "4": QPointF(200, 319), "5": QPointF(216, 319),
+            "6": QPointF(232, 319), "7": QPointF(248, 319), "8": QPointF(264, 319),
+            "9": QPointF(280, 319), "0": QPointF(296, 319),
+            "Q": QPointF(153, 330), "W": QPointF(170, 330), "E": QPointF(187, 330),
+            "R": QPointF(204, 330), "T": QPointF(221, 330), "Y": QPointF(238, 330),
+            "U": QPointF(255, 330), "I": QPointF(272, 330), "O": QPointF(289, 330),
+            "P": QPointF(306, 330),
+            "A": QPointF(160, 341), "S": QPointF(178, 341), "D": QPointF(196, 341),
+            "F": QPointF(214, 341), "G": QPointF(232, 341), "H": QPointF(250, 341),
+            "J": QPointF(268, 341), "K": QPointF(286, 341), "L": QPointF(304, 341),
+            "Z": QPointF(174, 352), "X": QPointF(192, 352), "C": QPointF(210, 352),
+            "V": QPointF(228, 352), "B": QPointF(246, 352), "N": QPointF(264, 352),
+            "M": QPointF(282, 352), "SPACE": QPointF(250, 363)
+        }
+        p.drawPixmap(QRectF(100, 312, 312, 67), self.keyboard_image,
+                     QRectF(self.keyboard_image.rect()))
 
     def _draw_original_paws(self,p,dog):
         """Animate only paw pixels extracted from the supplied Chihuahua artwork."""
@@ -274,24 +239,18 @@ class Pet(QWidget):
             p.restore()
 
     def _draw_mouse(self,p):
-        """Mouse with a paw resting over it; pointer movement carries both together."""
-        x,y=self.mouse_pos.x(),self.mouse_pos.y()
-        angle=max(-12,min(12,self.mouse_delta.x()*.22))*self.mouse_reach
+        """Render the exact mouse from the supplied reference frame and move it as one sprite."""
+        x, y = self.mouse_pos.x(), self.mouse_pos.y()
+        angle = max(-12, min(12, self.mouse_delta.x() * .22)) * self.mouse_reach
         p.save()
-        p.translate(x,y); p.rotate(angle)
-        p.setPen(QPen(QColor('#292725'),2,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
-        p.setBrush(QColor('#6D6963'))
-        body=QPainterPath()
-        body.moveTo(0,-22); body.cubicTo(-14,-22,-18,-12,-18,2)
-        body.cubicTo(-18,17,-9,23,0,23); body.cubicTo(10,23,18,16,18,2)
-        body.cubicTo(18,-12,14,-22,0,-22); body.closeSubpath()
-        p.drawPath(body)
-        p.setPen(QPen(QColor('#D0C1AC'),1.5)); p.drawLine(QPointF(0,-20),QPointF(0,-5))
-        p.setPen(Qt.NoPen); p.setBrush(QColor('#DCC7A8'))
-        p.drawRoundedRect(QRectF(-2.5,-17,5,7),2,2)
-        # Reuse a crop of the same original paw artwork; no mouse-paw redraw.
-        if self.mouse_reach>.08:
-            p.drawPixmap(QRectF(-12,-4,24,22),self.mouse_paw,QRectF(self.mouse_paw.rect()))
+        p.translate(x, y)
+        p.rotate(angle)
+        p.drawPixmap(QRectF(-27.5, -27.5, 55, 55), self.mouse_image,
+                     QRectF(self.mouse_image.rect()))
+        # The Chihuahua paw remains an extracted original-pixel layer.
+        if self.mouse_reach > .08:
+            p.drawPixmap(QRectF(-13, -5, 26, 23), self.mouse_paw,
+                         QRectF(self.mouse_paw.rect()))
         p.restore()
 
     def _draw_face_animation(self,p,dog_rect):
