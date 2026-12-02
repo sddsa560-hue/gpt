@@ -51,8 +51,8 @@ class Pet(QWidget):
         self.mouse_delta = QPointF(0, 0)
         self.last_mouse_screen_pos = None
         self.mouse_reach = 0.0
-        self.mouse_target = QPointF(452, 338)
-        self.mouse_pos = QPointF(452, 338)
+        self.mouse_target = QPointF(92, 354)
+        self.mouse_pos = QPointF(92, 354)
         self.breath_phase = random.uniform(0, math.tau)
         self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
@@ -153,7 +153,7 @@ class Pet(QWidget):
         ny = max(0.0, min(1.0, ny))
         # Keep the illustrated mouse to the right of the keyboard, but let it
         # travel a visible 52 x 18 px range as the real pointer moves.
-        self.mouse_target = QPointF(432.0 + nx * 40.0, 326.0 + ny * 22.0)
+        self.mouse_target = QPointF(68.0 + nx * 42.0, 338.0 + ny * 24.0)
         now = time.monotonic()
         current = (cursor.x(), cursor.y())
         if self.last_mouse_screen_pos is not None:
@@ -200,6 +200,10 @@ class Pet(QWidget):
     def _draw_keyboard(self,p):
         """A conventional full-size keyboard facing the Chihuahua, with spacebar nearest the viewer."""
         self.key_positions={}
+        # Compact keyboard centered below the dog; mouse is placed on its LEFT as in the supplied reference.
+        p.save()
+        p.translate(135,75)
+        p.scale(.82,.82)
         x0,y0,w,h=24,282,400,112
 
         # Low-profile case with a slightly raised rear edge: the dog sits behind it.
@@ -234,7 +238,7 @@ class Pet(QWidget):
             font_size=4
             p.setFont(QFont("Arial",font_size,QFont.Bold))
             p.drawText(rect,Qt.AlignCenter,label)
-            self.key_positions[label.upper()]=QPointF(rect.center().x(),rect.center().y())
+            self.key_positions[label.upper()]=QPointF(135+rect.center().x()*.82,75+rect.center().y()*.82)
 
         # Function row: standard Esc, F1-F12, Print / Scroll / Pause.
         xx=left
@@ -306,6 +310,7 @@ class Pet(QWidget):
         for label,width in bottom:
             draw_key(label,xx,bottom_y,width,12)
             xx+=width+gap
+        p.restore()
 
     def _draw_original_paws(self,p,dog):
         """Animate only paw pixels extracted from the supplied Chihuahua artwork."""
@@ -372,7 +377,7 @@ class Pet(QWidget):
         if self.state=="typing" and now<self.tap_until: bob-=.45
         elif self.state=="mouse" and self.mouse_reach>.1:
             bob-=.5*self.mouse_reach
-            sway=max(-1.5,min(1.5,(self.mouse_pos.x()-452)*.05))
+            sway=max(-1.5,min(1.5,(self.mouse_pos.x()-92)*.05))
         dog=QRectF(112+sway,2+bob,264,265)
         p.drawPixmap(dog,self.body_layer,QRectF(self.original.rect()))
         self._draw_keyboard(p)
