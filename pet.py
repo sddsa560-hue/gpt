@@ -282,7 +282,7 @@ class Pet(QWidget):
         elif self.state=="mouse" and self.mouse_reach>.1:
             bob-=.5*self.mouse_reach
             sway=max(-1.5,min(1.5,(self.mouse_pos.x()-92)*.05))
-        dog=QRectF(112+sway,2+bob,264,265)
+        dog=QRectF(112+sway,85+bob,264,265)
         p.drawPixmap(dog,self.body_layer,QRectF(self.original.rect()))
         self._draw_keyboard(p)
         self._draw_original_paws(p,dog)
