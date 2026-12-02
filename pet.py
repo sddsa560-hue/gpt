@@ -198,118 +198,63 @@ class Pet(QWidget):
         self.update()
 
     def _draw_keyboard(self,p):
-        """A conventional full-size keyboard facing the Chihuahua, with spacebar nearest the viewer."""
+        """Compact low-profile trapezoid; keyboard and key rows follow the supplied reference orientation."""
         self.key_positions={}
-        # Compact keyboard centered below the dog; mouse is placed on its LEFT as in the supplied reference.
         p.save()
-        p.translate(135,75)
-        p.scale(.82,.82)
-        x0,y0,w,h=24,282,400,112
-
-        # Low-profile case with a slightly raised rear edge: the dog sits behind it.
+        # Reference proportions: narrow rear edge, wider front edge, shallow depth.
+        x0,y0=104.0,304.0
         shell=QPolygonF([
-            QPointF(x0+7,y0), QPointF(x0+w-7,y0),
-            QPointF(x0+w,y0+h), QPointF(x0,y0+h)
+            QPointF(x0+19,y0), QPointF(x0+286,y0),
+            QPointF(x0+304,y0+52), QPointF(x0+1,y0+52)
         ])
         p.setPen(QPen(QColor("#211F1D"),2))
         p.setBrush(QColor("#292725"))
         p.drawPolygon(shell)
         inner=QPolygonF([
-            QPointF(x0+10,y0+4), QPointF(x0+w-10,y0+4),
-            QPointF(x0+w-5,y0+h-5), QPointF(x0+5,y0+h-5)
+            QPointF(x0+23,y0+4), QPointF(x0+282,y0+4),
+            QPointF(x0+294,y0+43), QPointF(x0+10,y0+43)
         ])
         p.setPen(QPen(QColor("#625B53"),.8))
         p.setBrush(QColor("#45413C"))
         p.drawPolygon(inner)
 
-        unit=12.0
-        gap=2.0
-        key_h=11.0
-        top=y0+8
-        left=x0+9
-
-        def draw_key(label,x,y,kw=unit,kh=key_h):
-            rect=QRectF(x,y,kw,kh)
-            pressed=(label.upper()==self.active_key and time.monotonic()<self.key_until)
-            p.setPen(QPen(QColor("#211E1B"),.65))
-            p.setBrush(QColor("#E8BD7E") if pressed else QColor("#C9BDAE"))
-            p.drawRoundedRect(rect,1.8,1.8)
-            p.setPen(QColor("#302A25"))
-            font_size=4
-            p.setFont(QFont("Arial",font_size,QFont.Bold))
-            p.drawText(rect,Qt.AlignCenter,label)
-            self.key_positions[label.upper()]=QPointF(135+rect.center().x()*.82,75+rect.center().y()*.82)
-
-        # Function row: standard Esc, F1-F12, Print / Scroll / Pause.
-        xx=left
-        draw_key("Esc",xx,top,18); xx+=24
-        for i in range(1,13):
-            if i in (5,9): xx+=5
-            draw_key(f"F{i}",xx,top,unit); xx+=unit+gap
-        xx+=4
-        for label in ("Prt","Scr","Pau"):
-            draw_key(label,xx,top,17); xx+=19
-
-        # Four ordinary typing rows, with standard modifier widths.
+        # Keycaps are laid out in perspective: upper rows are narrower and
+        # closer together; lower rows widen toward the viewer.
         rows=[
-            [("~",unit),("1",unit),("2",unit),("3",unit),("4",unit),("5",unit),("6",unit),("7",unit),("8",unit),("9",unit),("0",unit),("-",unit),("=",unit),("Bksp",28)],
-            [("Tab",21),("Q",unit),("W",unit),("E",unit),("R",unit),("T",unit),("Y",unit),("U",unit),("I",unit),("O",unit),("P",unit),("[",unit),("]",unit),("\\",21)],
-            [("Caps",25),("A",unit),("S",unit),("D",unit),("F",unit),("G",unit),("H",unit),("J",unit),("K",unit),("L",unit),(";",unit),("'",unit),("Enter",29)],
-            [("Shift",31),("Z",unit),("X",unit),("C",unit),("V",unit),("B",unit),("N",unit),("M",unit),(",",unit),(".",unit),("/",unit),("Shift",31)]
+            ["Esc","1","2","3","4","5","6","7","8","9","0","-","=","⌫"],
+            ["Tab","Q","W","E","R","T","Y","U","I","O","P","[","]"],
+            ["Caps","A","S","D","F","G","H","J","K","L",";","↵"],
+            ["Shift","Z","X","C","V","B","N","M",",",".","/","Shift"],
+            ["Ctrl","Fn","Alt","Space","Alt","Ctrl"]
         ]
-        row_y=top+16
-        main_width=222
+        widths=[
+            [13,13,13,13,13,13,13,13,13,13,13,13,13,20],
+            [17]+[13]*12,
+            [20]+[13]*10+[20],
+            [25]+[13]*9+[25,25],
+            [18,16,18,78,18,18]
+        ]
+        ys=[y0+7,y0+16,y0+25,y0+34,y0+42]
         for ri,row in enumerate(rows):
-            total=sum(width for _,width in row)+gap*(len(row)-1)
-            xx=left+(main_width-total)/2
-            for label,width in row:
-                draw_key(label,xx,row_y+ri*14,width,12)
-                xx+=width+gap
-
-        # Navigation cluster, separated from the typing block.
-        nav_x=left+235
-        for i,label in enumerate(("Ins","Home","PgU","Del","End","PgD")):
-            draw_key(label,nav_x+(i%3)*14,row_y+(i//3)*14,12,12)
-        for label,x,y in (
-            ("Up",nav_x+14,row_y+42),
-            ("Left",nav_x,row_y+56),
-            ("Down",nav_x+14,row_y+56),
-            ("Right",nav_x+28,row_y+56)
-        ):
-            draw_key(label,x,y,12,12)
-
-        # Numeric keypad: conventional 4-column arrangement, no overlapping macro keys.
-        num_x=left+285
-        num_rows=[
-            [("Num",12),("/",12),("*",12),("-",12)],
-            [("7",12),("8",12),("9",12),("+",12)],
-            [("4",12),("5",12),("6",12),("+",12)],
-            [("1",12),("2",12),("3",12),("Ent",12)],
-            [("0",26),(".",12),("Ent",12)]
-        ]
-        for ri,row in enumerate(num_rows):
-            xx=num_x
-            for ci,(label,width) in enumerate(row):
-                if label=="+" and ri==2:
-                    draw_key(label,xx,row_y+ri*14,12,26)
-                elif label=="Ent" and ri==3:
-                    draw_key(label,xx,row_y+ri*14,12,26)
-                elif label=="+" and ri==1:
-                    draw_key(label,xx,row_y+ri*14,12,12)
-                elif label=="Ent" and ri==4:
-                    continue
-                else:
-                    draw_key(label,xx,row_y+ri*14,width,12)
-                xx+=width+gap
-
-        # Spacebar and bottom modifiers sit nearest the viewer.
-        bottom_y=top+16+4*14
-        bottom=[("Ctrl",22),("Win",18),("Alt",18),("Space",88),("Alt",18),("Fn",18),("Ctrl",22)]
-        total=sum(width for _,width in bottom)+gap*(len(bottom)-1)
-        xx=left+(main_width-total)/2
-        for label,width in bottom:
-            draw_key(label,xx,bottom_y,width,12)
-            xx+=width+gap
+            row_widths=widths[ri]
+            total=sum(row_widths)+(len(row)-1)*2
+            # Perspective widening is encoded in the row width, not by rotating the case.
+            left=x0+(304-total)/2
+            for ci,label in enumerate(row):
+                kw=row_widths[ci]
+                kh=6.3 if ri<4 else 6.0
+                xx=left
+                yy=ys[ri]
+                rect=QRectF(xx,yy,kw,kh)
+                pressed=(label.upper()==self.active_key and time.monotonic()<self.key_until)
+                p.setPen(QPen(QColor("#211E1B"),.55))
+                p.setBrush(QColor("#E8BD7E") if pressed else QColor("#C9BDAE"))
+                p.drawRoundedRect(rect,1.0,1.0)
+                p.setPen(QColor("#302A25"))
+                p.setFont(QFont("Arial",3 if ri<4 else 3,QFont.Bold))
+                p.drawText(rect,Qt.AlignCenter,label)
+                self.key_positions[label.upper()]=QPointF(rect.center().x(),rect.center().y())
+                left+=kw+2
         p.restore()
 
     def _draw_original_paws(self,p,dog):
