@@ -1,8 +1,7 @@
-import sys, math, random, time, ctypes
-from ctypes import wintypes
+import sys, math, random, time
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, Signal
-from PySide6.QtGui import QPixmap, QImage, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF
+from PySide6.QtGui import QPixmap, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QMessageBox
 from PySide6.QtCore import QSettings
 
@@ -16,27 +15,6 @@ def resource_path(relative):
 class InputBridge(QObject):
     key_pressed = Signal(str)
     mouse_moved = Signal(int, int)
-
-class POINT(ctypes.Structure):
-    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
-
-class SIZE(ctypes.Structure):
-    _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
-
-class BLENDFUNCTION(ctypes.Structure):
-    _fields_ = [("BlendOp", wintypes.BYTE), ("BlendFlags", wintypes.BYTE),
-                ("SourceConstantAlpha", wintypes.BYTE), ("AlphaFormat", wintypes.BYTE)]
-
-class BITMAPINFOHEADER(ctypes.Structure):
-    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
-                ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
-                ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
-                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
-                ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
-                ("biClrImportant", wintypes.DWORD)]
-
-class BITMAPINFO(ctypes.Structure):
-    _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
 
 class Pet(QWidget):
     """A Chihuahua at a miniature desk. The original dog image is always drawn as one intact sprite."""
@@ -382,12 +360,10 @@ class Pet(QWidget):
         p.restore()
 
     def paintEvent(self,event):
-        # Windows layered windows are presented with UpdateLayeredWindow below.
-        # This avoids Qt's intermittent partial-alpha backing-store presentation,
-        # which could momentarily drop the separately drawn keyboard/mouse layers.
-        image = QImage(self.size(), QImage.Format_ARGB32_Premultiplied)
-        image.fill(Qt.transparent)
-        p = QPainter(image)
+        # Use Qt's standard translucent top-level QWidget paint path.
+        # Native UpdateLayeredWindow bypassed Qt's window lifecycle and could
+        # leave the entire pet invisible on some Windows 11 systems.
+        p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         # Scale the complete composition as one unit to preserve all relative positions.
@@ -455,72 +431,6 @@ class Pet(QWidget):
         if time.monotonic()<self.bubble_until and self.bubble:
             p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(QRectF(260,18,155,36),14,14)
             p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold)); p.drawText(QRectF(265,18,145,36),Qt.AlignCenter,self.bubble)
-        p.end()
-        self._present_layered_frame(image)
-
-    def _present_layered_frame(self,image):
-        if sys.platform != "win32":
-            # Non-Windows fallback; the shipped installer targets Windows 11.
-            painter = QPainter(self)
-            painter.drawImage(0, 0, image)
-            painter.end()
-            return
-        user32 = ctypes.windll.user32
-        gdi32 = ctypes.windll.gdi32
-        # Explicit pointer-sized return types are essential on 64-bit Windows;
-        # ctypes' default c_int would truncate HDC/HBITMAP handles.
-        user32.GetDC.restype = wintypes.HDC
-        user32.ReleaseDC.restype = ctypes.c_int
-        gdi32.CreateCompatibleDC.restype = wintypes.HDC
-        gdi32.CreateDIBSection.restype = wintypes.HBITMAP
-        gdi32.SelectObject.restype = wintypes.HGDIOBJ
-        gdi32.DeleteObject.restype = wintypes.BOOL
-        gdi32.DeleteDC.restype = wintypes.BOOL
-        hwnd = wintypes.HWND(int(self.winId()))
-        GWL_EXSTYLE = -20
-        WS_EX_LAYERED = 0x00080000
-        get_style = getattr(user32, "GetWindowLongPtrW", user32.GetWindowLongW)
-        set_style = getattr(user32, "SetWindowLongPtrW", user32.SetWindowLongW)
-        style = get_style(hwnd, GWL_EXSTYLE)
-        if not (style & WS_EX_LAYERED):
-            set_style(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED)
-
-        width, height = image.width(), image.height()
-        bmi = BITMAPINFO()
-        bmi.bmiHeader = BITMAPINFOHEADER(
-            ctypes.sizeof(BITMAPINFOHEADER), width, -height, 1, 32, 0,
-            width * height * 4, 0, 0, 0, 0
-        )
-        bits = ctypes.c_void_p()
-        screen_dc = user32.GetDC(None)
-        memory_dc = gdi32.CreateCompatibleDC(screen_dc)
-        dib = gdi32.CreateDIBSection(screen_dc, ctypes.byref(bmi), 0,
-                                    ctypes.byref(bits), None, 0)
-        if not memory_dc or not dib or not bits.value:
-            if dib: gdi32.DeleteObject(dib)
-            if memory_dc: gdi32.DeleteDC(memory_dc)
-            user32.ReleaseDC(None, screen_dc)
-            return
-        previous = gdi32.SelectObject(memory_dc, dib)
-        source = image.constBits()
-        ctypes.memmove(bits, source, image.sizeInBytes())
-
-        top_left = self.mapToGlobal(self.rect().topLeft())
-        dst = POINT(top_left.x(), top_left.y())
-        src = POINT(0, 0)
-        size = SIZE(width, height)
-        blend = BLENDFUNCTION(0, 0, 255, 1)  # AC_SRC_OVER + AC_SRC_ALPHA
-        ok = user32.UpdateLayeredWindow(hwnd, None, ctypes.byref(dst),
-                                        ctypes.byref(size), memory_dc,
-                                        ctypes.byref(src), 0,
-                                        ctypes.byref(blend), 2)  # ULW_ALPHA
-        gdi32.SelectObject(memory_dc, previous)
-        gdi32.DeleteObject(dib)
-        gdi32.DeleteDC(memory_dc)
-        user32.ReleaseDC(None, screen_dc)
-        if not ok:
-            # Keep the window alive; the next animation frame retries presentation.
-            self._layered_present_error = ctypes.get_last_error()
 
     def contextMenuEvent(self,event): self._menu().exec(event.globalPos())
     def _menu(self):
