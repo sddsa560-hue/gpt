@@ -10,7 +10,7 @@ set "ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
 if not exist "%ISCC%" goto :error
 "%ISCC%" installer.iss || goto :error
-echo SUCCESS: dist\铁包金吉娃娃桌宠_V2.2.0_修正版.exe
+echo SUCCESS: dist\铁包金吉娃娃桌宠_V2.3.0_修正版.exe
 exit /b 0
 :error
 echo BUILD FAILED
