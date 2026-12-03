@@ -23,6 +23,7 @@ class Pet(QWidget):
         self.setWindowTitle(APP_NAME)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
+        self.setAutoFillBackground(False)
         # Keep Qt's normal backing-store erase/composition path for this
         # translucent top-level window; WA_NoSystemBackground can expose a
         # one-frame transparent surface during rapid Windows repaints.
@@ -360,8 +361,11 @@ class Pet(QWidget):
 
     def paintEvent(self,event):
         p=QPainter(self)
-        p.setCompositionMode(QPainter.CompositionMode_Source)
-        p.fillRect(self.rect(),QColor(0,0,0,0))
+        # Do not clear the native translucent HWND to transparent inside
+        # paintEvent. On Windows layered windows this explicit Source clear
+        # can be presented by DWM as a one-frame empty surface during frequent
+        # repaints. Let Qt manage the translucent backing store and paint the
+        # complete scene in one SourceOver pass.
         p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
