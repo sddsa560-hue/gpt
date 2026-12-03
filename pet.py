@@ -154,10 +154,9 @@ class Pet(QWidget):
         ny = 0.0 if area.height() <= 1 else (cursor.y() - area.top()) / float(area.height() - 1)
         nx = max(0.0, min(1.0, nx))
         ny = max(0.0, min(1.0, ny))
-        # Keep the illustrated mouse to the right of the keyboard, but let it
-        # travel a visible 52 x 18 px range as the real pointer moves.
-        # Match the reference: the mouse sits to the LEFT of the keyboard.
-        self.mouse_target = QPointF(56.0 + nx * 48.0, 306.0 + ny * 48.0)
+        # The reference layout has the mouse parked LEFT of the keyboard.
+        # Keep that exact resting position; only move it slightly while the
+        # real pointer is moving, rather than continuously remapping it.
         now = time.monotonic()
         current = (cursor.x(), cursor.y())
         if self.last_mouse_screen_pos is not None:
@@ -165,6 +164,7 @@ class Pet(QWidget):
             dy = current[1] - self.last_mouse_screen_pos[1]
             if abs(dx) + abs(dy) > 1:
                 self.mouse_delta = QPointF(max(-40, min(40, dx)), max(-30, min(30, dy)))
+                self.mouse_target = QPointF(70.0 + nx * 20.0, 322.0 + ny * 16.0)
                 self.last_mouse_activity = now
                 self.last_activity = now
                 self.mouse_reach = 1.0
