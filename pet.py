@@ -33,11 +33,10 @@ class Pet(QWidget):
             QPixmap(resource_path("right_paw_layer.png")),
         ]
         self.mouse_paw = QPixmap(resource_path("mouse_paw_layer.png"))
-        self.keyboard_image = QPixmap(resource_path("keyboard_ref.png"))
         self.mouse_image = QPixmap(resource_path("mouse_ref.png"))
         if (self.original.isNull() or self.body_layer.isNull()
                 or any(paw.isNull() for paw in self.paw_images) or self.mouse_paw.isNull()
-                or self.keyboard_image.isNull() or self.mouse_image.isNull()):
+                or self.mouse_image.isNull()):
             QMessageBox.critical(None, "素材丢失", "吉娃娃分层素材不完整，请重新安装。")
             raise SystemExit(1)
         self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
@@ -59,8 +58,8 @@ class Pet(QWidget):
         self.mouse_delta = QPointF(0, 0)
         self.last_mouse_screen_pos = None
         self.mouse_reach = 0.0
-        self.mouse_target = QPointF(80, 330)
-        self.mouse_pos = QPointF(80, 330)
+        self.mouse_target = QPointF(82, 332)
+        self.mouse_pos = QPointF(82, 332)
         self.breath_phase = random.uniform(0, math.tau)
         self.idle_sway_phase = random.uniform(0, math.tau)
         self.active_key = ""
@@ -159,9 +158,8 @@ class Pet(QWidget):
         ny = 0.0 if area.height() <= 1 else (cursor.y() - area.top()) / float(area.height() - 1)
         nx = max(0.0, min(1.0, nx))
         ny = max(0.0, min(1.0, ny))
-        # The reference layout has the mouse parked LEFT of the keyboard.
-        # Keep that exact resting position; only move it slightly while the
-        # real pointer is moving, rather than continuously remapping it.
+        # Map the actual desktop cursor to a compact desk zone. The sprite
+        # eases toward this target every frame; no opacity toggles or frame blinking.
         now = time.monotonic()
         current = (cursor.x(), cursor.y())
         if self.last_mouse_screen_pos is not None:
@@ -169,7 +167,7 @@ class Pet(QWidget):
             dy = current[1] - self.last_mouse_screen_pos[1]
             if abs(dx) + abs(dy) > 1:
                 self.mouse_delta = QPointF(max(-40, min(40, dx)), max(-30, min(30, dy)))
-                self.mouse_target = QPointF(70.0 + nx * 20.0, 322.0 + ny * 16.0)
+                self.mouse_target = QPointF(62.0 + nx * 38.0, 310.0 + ny * 43.0)
                 self.last_mouse_activity = now
                 self.last_activity = now
                 self.mouse_reach = 1.0
@@ -188,7 +186,8 @@ class Pet(QWidget):
         # The mouse paw eases back naturally when the user's pointer stops.
         target=1.0 if now-self.last_mouse_activity<.22 and self.state=="mouse" else 0.0
         self.mouse_reach += (target-self.mouse_reach)*.12
-        # Mouse sprite stays fixed to prevent cursor micro-jitter from causing wobble.
+        # Smoothly interpolate the whole mouse sprite to eliminate jitter.
+        self.mouse_pos += (self.mouse_target - self.mouse_pos) * 0.18
         if now>self.key_until:
             self.paw_reach_target=[QPointF(0,0),QPointF(0,0)]
         for i in range(2):
@@ -207,25 +206,55 @@ class Pet(QWidget):
         self.update()
 
     def _draw_keyboard(self,p):
-        """Use the supplied one-frame reference pixels; do not redraw or approximate the keyboard."""
-        self.key_positions = {
-            "ESC": QPointF(130, 319), "1": QPointF(151, 319), "2": QPointF(168, 319),
-            "3": QPointF(184, 319), "4": QPointF(200, 319), "5": QPointF(216, 319),
-            "6": QPointF(232, 319), "7": QPointF(248, 319), "8": QPointF(264, 319),
-            "9": QPointF(280, 319), "0": QPointF(296, 319),
-            "Q": QPointF(153, 330), "W": QPointF(170, 330), "E": QPointF(187, 330),
-            "R": QPointF(204, 330), "T": QPointF(221, 330), "Y": QPointF(238, 330),
-            "U": QPointF(255, 330), "I": QPointF(272, 330), "O": QPointF(289, 330),
-            "P": QPointF(306, 330),
-            "A": QPointF(160, 341), "S": QPointF(178, 341), "D": QPointF(196, 341),
-            "F": QPointF(214, 341), "G": QPointF(232, 341), "H": QPointF(250, 341),
-            "J": QPointF(268, 341), "K": QPointF(286, 341), "L": QPointF(304, 341),
-            "Z": QPointF(174, 352), "X": QPointF(192, 352), "C": QPointF(210, 352),
-            "V": QPointF(228, 352), "B": QPointF(246, 352), "N": QPointF(264, 352),
-            "M": QPointF(282, 352), "SPACE": QPointF(250, 363)
-        }
-        p.drawPixmap(QRectF(100, 312, 312, 67), self.keyboard_image,
-                     QRectF(self.keyboard_image.rect()))
+        """Draw a clean perspective keyboard from vector shapes (no raster cutout edges)."""
+        # Outer chassis: dark graphite body with a subtle bevel.
+        shell = QPolygonF([QPointF(105, 309), QPointF(414, 315),
+                           QPointF(403, 382), QPointF(113, 377)])
+        p.save()
+        p.setPen(QPen(QColor("#17191d"), 2.0))
+        p.setBrush(QColor("#34383e"))
+        p.drawPolygon(shell)
+        inner = QPolygonF([QPointF(111, 313), QPointF(408, 319),
+                           QPointF(398, 376), QPointF(118, 371)])
+        p.setPen(QPen(QColor("#555b63"), 1.0))
+        p.setBrush(QColor("#22262c"))
+        p.drawPolygon(inner)
+        # Individual keys follow the same shallow perspective as the chassis.
+        self.key_positions = {}
+        rows = [
+            (["ESC","1","2","3","4","5","6","7","8","9","0","-","="], 124, 319, 19.0, 8.0, 12.5, 8.0),
+            (["Q","W","E","R","T","Y","U","I","O","P"], 130, 333, 23.0, 17.0, 12.5, 8.0),
+            (["A","S","D","F","G","H","J","K","L"], 139, 347, 24.0, 18.0, 12.5, 8.0),
+            (["Z","X","C","V","B","N","M"], 155, 361, 27.0, 19.0, 12.0, 8.0),
+        ]
+        for labels, x0, y, step, offset, kw, kh in rows:
+            for i, label in enumerate(labels):
+                x = x0 + i * step
+                key_rect = QRectF(x, y + i * 0.12, kw, kh)
+                pressed = label == self.active_key and time.monotonic() < self.key_until
+                p.setPen(QPen(QColor("#111318"), 0.8))
+                p.setBrush(QColor("#858b94") if pressed else QColor("#555c66"))
+                p.drawRoundedRect(key_rect, 2.0, 2.0)
+                p.setPen(QColor("#e4e7eb"))
+                p.setFont(QFont("Arial", 5, QFont.Bold))
+                p.drawText(key_rect, Qt.AlignCenter, label)
+                self.key_positions[label] = QPointF(key_rect.center().x(), key_rect.center().y())
+        # Modifier keys and spacebar complete the lower row.
+        for label, rect in [
+            ("CTRL", QRectF(145, 369, 31, 7)),
+            ("ALT", QRectF(181, 370, 25, 7)),
+            ("SPACE", QRectF(211, 370, 104, 7)),
+            ("ALT", QRectF(320, 371, 25, 7)),
+            ("CTRL", QRectF(349, 371, 34, 7)),
+        ]:
+            p.setPen(QPen(QColor("#111318"), 0.8))
+            p.setBrush(QColor("#555c66"))
+            p.drawRoundedRect(rect, 2.0, 2.0)
+            self.key_positions[label] = QPointF(rect.center().x(), rect.center().y())
+        p.setPen(QPen(QColor("#747b84"), 1.0))
+        p.setBrush(Qt.NoBrush)
+        p.drawLine(QPointF(118, 375), QPointF(397, 380))
+        p.restore()
 
     def _draw_original_paws(self,p,dog):
         """Animate only paw pixels extracted from the supplied Chihuahua artwork."""
@@ -244,16 +273,28 @@ class Pet(QWidget):
             p.restore()
 
     def _draw_mouse(self,p):
-        """Keep the reference mouse sprite pixel-stable; only fade the paw overlay smoothly."""
+        """Draw a fully opaque vector mouse; animate its position without fading/blinking."""
+        mx, my = self.mouse_pos.x(), self.mouse_pos.y()
         p.save()
-        # The mouse itself never follows cursor jitter, rotates, blinks, or changes opacity.
-        p.drawPixmap(QRectF(52.5, 302.5, 55, 55), self.mouse_image,
-                     QRectF(self.mouse_image.rect()))
-        # The original-pixel Chihuahua paw is an independent, smoothly animated overlay.
-        if self.mouse_reach > 0.001:
-            p.setOpacity(max(0.0, min(1.0, self.mouse_reach)))
-            p.drawPixmap(QRectF(66, 308, 26, 23), self.mouse_paw,
-                         QRectF(self.mouse_paw.rect()))
+        p.setPen(QPen(QColor("#20242a"), 1.8))
+        p.setBrush(QColor("#555d68"))
+        body = QPainterPath()
+        body.addRoundedRect(QRectF(mx-24, my-27, 48, 54), 21, 21)
+        p.drawPath(body)
+        p.setPen(QPen(QColor("#929aa5"), 1.2))
+        p.drawLine(QPointF(mx, my-22), QPointF(mx, my-3))
+        p.setPen(QPen(QColor("#171a1f"), 1.0))
+        p.setBrush(QColor("#c4cbd3"))
+        p.drawRoundedRect(QRectF(mx-2.5, my-19, 5, 10), 2, 2)
+        # Paw reaches onto the mouse body by moving geometrically, never by alpha fading.
+        reach = max(0.0, min(1.0, self.mouse_reach))
+        if reach > 0.04:
+            ext = 7.0 * reach
+            p.setPen(QPen(QColor("#5b3828"), 1.0))
+            p.setBrush(QColor("#b77b54"))
+            p.drawEllipse(QRectF(mx-9, my-4-ext, 18, 15+ext))
+            for i in range(3):
+                p.drawEllipse(QRectF(mx-8+i*6, my-9-ext, 5, 8))
         p.restore()
 
     def _draw_face_animation(self,p,dog_rect):
@@ -286,7 +327,6 @@ class Pet(QWidget):
         if self.state=="typing" and now<self.tap_until: bob-=.45
         elif self.state=="mouse" and self.mouse_reach>.1:
             bob-=.5*self.mouse_reach
-            sway=max(-1.5,min(1.5,(self.mouse_pos.x()-92)*.05))
         dog=QRectF(112+sway,85+bob,264,265)
         p.drawPixmap(dog,self.body_layer,QRectF(self.original.rect()))
         self._draw_keyboard(p)
