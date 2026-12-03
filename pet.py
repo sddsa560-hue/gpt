@@ -23,7 +23,9 @@ class Pet(QWidget):
         self.setWindowTitle(APP_NAME)
         self.setWindowFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WA_NoSystemBackground, True)
+        # Keep Qt's normal backing-store erase/composition path for this
+        # translucent top-level window; WA_NoSystemBackground can expose a
+        # one-frame transparent surface during rapid Windows repaints.
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
         self.original = QPixmap(resource_path("a6451fb3-158c-4089-914c-857a3a529295.png"))
@@ -82,7 +84,7 @@ class Pet(QWidget):
         self.bridge.key_pressed.connect(self.on_key)
         self.bridge.mouse_moved.connect(self.on_global_mouse)
         self._start_input_listeners()
-        self.timer=QTimer(self); self.timer.timeout.connect(self.animate); self.timer.start(33)
+        self.timer=QTimer(self); self.timer.setTimerType(Qt.PreciseTimer); self.timer.timeout.connect(self.animate); self.timer.start(40)
         self.tray=None; self._make_tray()
 
     def _start_input_listeners(self):
@@ -165,7 +167,10 @@ class Pet(QWidget):
         if self.last_mouse_screen_pos is not None:
             dx = current[0] - self.last_mouse_screen_pos[0]
             dy = current[1] - self.last_mouse_screen_pos[1]
-            if abs(dx) + abs(dy) > 1:
+            # Ignore tiny 1-pixel cursor noise from Windows pointer rounding.
+            # Without this dead zone, the desk can repeatedly re-enter its active
+            # state as the cursor settles, making both sprites appear to flash.
+            if (dx * dx + dy * dy) >= 9:
                 self.mouse_delta = QPointF(max(-40, min(40, dx)), max(-30, min(30, dy)))
                 self.mouse_target = QPointF(62.0 + nx * 38.0, 310.0 + ny * 43.0)
                 self.last_mouse_activity = now
@@ -387,6 +392,9 @@ class Pet(QWidget):
         elif self.state == "typing":
             pose_angle *= 0.25
 
+        # Draw the Chihuahua body behind the desk, then composite the extracted
+        # original paws above the keyboard. This keeps the forepaws visibly resting
+        # on the keycaps instead of disappearing underneath the keyboard layer.
         p.save()
         center = dog.center()
         p.translate(center.x(), center.y())
@@ -394,11 +402,20 @@ class Pet(QWidget):
         p.scale(pose_scale, pose_scale)
         p.translate(-center.x(), -center.y())
         p.drawPixmap(dog,self.body_layer,QRectF(self.original.rect()))
-        self._draw_original_paws(p,dog)
         self._draw_face_animation(p,dog)
         p.restore()
 
         self._draw_keyboard(p)
+
+        # Reapply exactly the same body transform for the two extracted paw sprites.
+        p.save()
+        p.translate(center.x(), center.y())
+        p.rotate(pose_angle)
+        p.scale(pose_scale, pose_scale)
+        p.translate(-center.x(), -center.y())
+        self._draw_original_paws(p,dog)
+        p.restore()
+
         self._draw_mouse(p)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
