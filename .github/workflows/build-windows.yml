@@ -37,4 +37,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ChihuahuaDesktopPet-Windows11-Installer
-          path: dist/铁包金吉娃娃桌宠_V2.4.0_矢量键鼠版.exe
+          path: dist/铁包金吉娃娃桌宠_V2.5.0_矢量键鼠版.exe
