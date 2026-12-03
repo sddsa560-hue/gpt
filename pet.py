@@ -187,7 +187,14 @@ class Pet(QWidget):
         target=1.0 if now-self.last_mouse_activity<.22 and self.state=="mouse" else 0.0
         self.mouse_reach += (target-self.mouse_reach)*.12
         # Smoothly interpolate the whole mouse sprite to eliminate jitter.
-        self.mouse_pos += (self.mouse_target - self.mouse_pos) * 0.18
+        # Stop exactly instead of asymptotically drifting through sub-pixel positions.
+        # Tiny fractional repaint changes were making the stationary mouse shimmer.
+        mouse_error = self.mouse_target - self.mouse_pos
+        if abs(mouse_error.x()) < 0.55 and abs(mouse_error.y()) < 0.55:
+            self.mouse_pos = QPointF(round(self.mouse_target.x() * 4) / 4,
+                                     round(self.mouse_target.y() * 4) / 4)
+        else:
+            self.mouse_pos += mouse_error * 0.24
         if now>self.key_until:
             self.paw_reach_target=[QPointF(0,0),QPointF(0,0)]
         for i in range(2):
@@ -363,10 +370,35 @@ class Pet(QWidget):
         elif self.state=="mouse" and self.mouse_reach>.1:
             bob-=.5*self.mouse_reach
         dog=QRectF(112+sway,85+bob,264,265)
+
+        # The dog now has visible but restrained idle motion: breathing, a gentle
+        # whole-body weight shift, occasional head-tilt poses, and a happy bounce.
+        pose_angle = math.sin(self.idle_sway_phase * 0.72) * 1.15
+        pose_scale = 1.0
+        if self.state == "tilt":
+            pose_angle += math.sin((self.state_until-now) * 3.8) * 4.0
+        elif self.state == "happy":
+            pose_angle += math.sin(self.breath_phase * 2.2) * 2.0
+            pose_scale += max(0.0, math.sin(self.breath_phase * 2.2)) * 0.012
+        elif self.state == "yawn":
+            pose_angle += math.sin((self.state_until-now) * 2.0) * 1.1
+        elif self.state == "sleep":
+            pose_angle = -1.8 + math.sin(self.breath_phase * 0.7) * 0.45
+        elif self.state == "typing":
+            pose_angle *= 0.25
+
+        p.save()
+        center = dog.center()
+        p.translate(center.x(), center.y())
+        p.rotate(pose_angle)
+        p.scale(pose_scale, pose_scale)
+        p.translate(-center.x(), -center.y())
         p.drawPixmap(dog,self.body_layer,QRectF(self.original.rect()))
-        self._draw_keyboard(p)
         self._draw_original_paws(p,dog)
         self._draw_face_animation(p,dog)
+        p.restore()
+
+        self._draw_keyboard(p)
         self._draw_mouse(p)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
