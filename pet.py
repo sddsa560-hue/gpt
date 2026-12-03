@@ -188,7 +188,7 @@ class Pet(QWidget):
         # The mouse paw eases back naturally when the user's pointer stops.
         target=1.0 if now-self.last_mouse_activity<.22 and self.state=="mouse" else 0.0
         self.mouse_reach += (target-self.mouse_reach)*.12
-        self.mouse_pos += (self.mouse_target-self.mouse_pos)*.34
+        # Mouse sprite stays fixed to prevent cursor micro-jitter from causing wobble.
         if now>self.key_until:
             self.paw_reach_target=[QPointF(0,0),QPointF(0,0)]
         for i in range(2):
@@ -244,17 +244,15 @@ class Pet(QWidget):
             p.restore()
 
     def _draw_mouse(self,p):
-        """Render the exact mouse from the supplied reference frame and move it as one sprite."""
-        x, y = self.mouse_pos.x(), self.mouse_pos.y()
-        angle = max(-12, min(12, self.mouse_delta.x() * .22)) * self.mouse_reach
+        """Keep the reference mouse sprite pixel-stable; only fade the paw overlay smoothly."""
         p.save()
-        p.translate(x, y)
-        p.rotate(angle)
-        p.drawPixmap(QRectF(-27.5, -27.5, 55, 55), self.mouse_image,
+        # The mouse itself never follows cursor jitter, rotates, blinks, or changes opacity.
+        p.drawPixmap(QRectF(52.5, 302.5, 55, 55), self.mouse_image,
                      QRectF(self.mouse_image.rect()))
-        # The Chihuahua paw remains an extracted original-pixel layer.
-        if self.mouse_reach > .08:
-            p.drawPixmap(QRectF(-13, -5, 26, 23), self.mouse_paw,
+        # The original-pixel Chihuahua paw is an independent, smoothly animated overlay.
+        if self.mouse_reach > 0.001:
+            p.setOpacity(max(0.0, min(1.0, self.mouse_reach)))
+            p.drawPixmap(QRectF(66, 308, 26, 23), self.mouse_paw,
                          QRectF(self.mouse_paw.rect()))
         p.restore()
 
