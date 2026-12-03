@@ -467,6 +467,15 @@ class Pet(QWidget):
             return
         user32 = ctypes.windll.user32
         gdi32 = ctypes.windll.gdi32
+        # Explicit pointer-sized return types are essential on 64-bit Windows;
+        # ctypes' default c_int would truncate HDC/HBITMAP handles.
+        user32.GetDC.restype = wintypes.HDC
+        user32.ReleaseDC.restype = ctypes.c_int
+        gdi32.CreateCompatibleDC.restype = wintypes.HDC
+        gdi32.CreateDIBSection.restype = wintypes.HBITMAP
+        gdi32.SelectObject.restype = wintypes.HGDIOBJ
+        gdi32.DeleteObject.restype = wintypes.BOOL
+        gdi32.DeleteDC.restype = wintypes.BOOL
         hwnd = wintypes.HWND(int(self.winId()))
         GWL_EXSTYLE = -20
         WS_EX_LAYERED = 0x00080000
@@ -493,9 +502,8 @@ class Pet(QWidget):
             user32.ReleaseDC(None, screen_dc)
             return
         previous = gdi32.SelectObject(memory_dc, dib)
-        source = image.bits()
-        source.setsize(image.sizeInBytes())
-        ctypes.memmove(bits, int(source), image.sizeInBytes())
+        source = image.constBits()
+        ctypes.memmove(bits, source, image.sizeInBytes())
 
         top_left = self.mapToGlobal(self.rect().topLeft())
         dst = POINT(top_left.x(), top_left.y())
