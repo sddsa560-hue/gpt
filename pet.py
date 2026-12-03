@@ -360,12 +360,13 @@ class Pet(QWidget):
         p.restore()
 
     def paintEvent(self,event):
-        p=QPainter(self)
-        # Do not clear the native translucent HWND to transparent inside
-        # paintEvent. On Windows layered windows this explicit Source clear
-        # can be presented by DWM as a one-frame empty surface during frequent
-        # repaints. Let Qt manage the translucent backing store and paint the
-        # complete scene in one SourceOver pass.
+        # Render the complete transparent scene off-screen first. The previous
+        # direct-to-HWND approach left old mouse pixels behind when the sprite
+        # moved; clearing the native layered surface directly could also flash.
+        # A full-frame premultiplied ARGB image gives us one atomic replacement.
+        canvas = QPixmap(self.size())
+        canvas.fill(Qt.transparent)
+        p = QPainter(canvas)
         p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -435,6 +436,12 @@ class Pet(QWidget):
             p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(QRectF(260,18,155,36),14,14)
             p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold)); p.drawText(QRectF(265,18,145,36),Qt.AlignCenter,self.bubble)
         p.end()
+        # Replace every pixel, including transparent pixels, in one full-frame
+        # blit. This removes the previous mouse position and any stale trails.
+        target = QPainter(self)
+        target.setCompositionMode(QPainter.CompositionMode_Source)
+        target.drawPixmap(0, 0, canvas)
+        target.end()
 
     def contextMenuEvent(self,event): self._menu().exec(event.globalPos())
     def _menu(self):
