@@ -22,14 +22,41 @@ def main():
         encoded = (ROOT / f"{asset}.b64").read_text(encoding="ascii")
         sprite_path = ROOT / f"{asset}.png"
         sprite_path.write_bytes(base64.b64decode(encoded))
-        # Feather only the alpha boundary by a fraction of a pixel. This
-        # reduces stair-stepping/rough cutout edges without changing the
-        # supplied sprite's silhouette, perspective, or internal pixels.
+        # Decontaminate semi-transparent edge RGB from the old matte before
+        # smoothing alpha. Copy the nearest fully opaque sprite color outward,
+        # so pale/dark halos are not baked into the antialiased boundary.
         sprite = Image.open(sprite_path).convert("RGBA")
-        alpha = sprite.getchannel("A")
-        softened = alpha.filter(ImageFilter.GaussianBlur(radius=0.55))
-        alpha = Image.blend(alpha, softened, 0.48)
-        sprite.putalpha(alpha)
+        arr = np.asarray(sprite, dtype=np.uint8).copy()
+        alpha = arr[:, :, 3]
+        rgb = arr[:, :, :3].copy()
+        known = alpha >= 250
+        edge = alpha > 0
+        h, w = alpha.shape
+        # Multi-source 8-neighbour propagation; these sprites are small, and
+        # this preserves the original contour while replacing fringe RGB only.
+        for _ in range(max(w, h)):
+            changed = False
+            for dy, dx in ((-1,-1),(-1,0),(-1,1),(0,-1),(0,1),(1,-1),(1,0),(1,1)):
+                ty0, ty1 = max(0, -dy), min(h, h-dy)
+                tx0, tx1 = max(0, -dx), min(w, w-dx)
+                sy0, sy1 = ty0+dy, ty1+dy
+                sx0, sx1 = tx0+dx, tx1+dx
+                target_known = known[ty0:ty1, tx0:tx1]
+                source_known = known[sy0:sy1, sx0:sx1]
+                take = (~target_known) & edge[ty0:ty1, tx0:tx1] & source_known
+                if take.any():
+                    target_rgb = rgb[ty0:ty1, tx0:tx1]
+                    source_rgb = rgb[sy0:sy1, sx0:sx1]
+                    target_rgb[take] = source_rgb[take]
+                    target_known[take] = True
+                    changed = True
+            if not changed:
+                break
+        arr[:, :, :3] = rgb
+        sprite = Image.fromarray(arr, "RGBA")
+        alpha_img = sprite.getchannel("A")
+        softened = alpha_img.filter(ImageFilter.GaussianBlur(radius=0.45))
+        sprite.putalpha(Image.blend(alpha_img, softened, 0.55))
         sprite.save(sprite_path)
     source = Image.open(SOURCE).convert("RGBA")
     w, h = source.size
