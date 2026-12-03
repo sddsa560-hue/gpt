@@ -360,13 +360,14 @@ class Pet(QWidget):
         p.restore()
 
     def paintEvent(self,event):
-        # Render the complete transparent scene off-screen first. The previous
-        # direct-to-HWND approach left old mouse pixels behind when the sprite
-        # moved; clearing the native layered surface directly could also flash.
-        # A full-frame premultiplied ARGB image gives us one atomic replacement.
-        canvas = QPixmap(self.size())
-        canvas.fill(Qt.transparent)
-        p = QPainter(canvas)
+        # Paint into Qt's buffered QWidget backing store in a single paint
+        # transaction. Clear the backing-store pixels first, then draw the full
+        # scene before Qt presents the frame; never blit a transparent full-frame
+        # pixmap over the native layered window (that path caused whole-window
+        # flashes on some Windows 11 compositors).
+        p = QPainter(self)
+        p.setCompositionMode(QPainter.CompositionMode_Source)
+        p.fillRect(self.rect(), Qt.transparent)
         p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -435,13 +436,10 @@ class Pet(QWidget):
         if time.monotonic()<self.bubble_until and self.bubble:
             p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(QRectF(260,18,155,36),14,14)
             p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold)); p.drawText(QRectF(265,18,145,36),Qt.AlignCenter,self.bubble)
+        # End the buffered paint transaction only after the complete scene
+        # has been redrawn, so the compositor never sees an intentional blank
+        # intermediate frame.
         p.end()
-        # Replace every pixel, including transparent pixels, in one full-frame
-        # blit. This removes the previous mouse position and any stale trails.
-        target = QPainter(self)
-        target.setCompositionMode(QPainter.CompositionMode_Source)
-        target.drawPixmap(0, 0, canvas)
-        target.end()
 
     def contextMenuEvent(self,event): self._menu().exec(event.globalPos())
     def _menu(self):
