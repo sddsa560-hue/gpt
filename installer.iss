@@ -1,5 +1,5 @@
 #define MyAppName "铁包金吉娃娃桌宠"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppExeName "铁包金吉娃娃桌宠.exe"
 [Setup]
 AppId={{A89CBB52-1C8A-4D69-9C0D-2A1A2A2A2000}
@@ -8,13 +8,15 @@ AppVersion={#MyAppVersion}
 DefaultDirName=D:\铁包金吉娃娃桌宠
 DefaultGroupName={#MyAppName}
 OutputDir=dist
-OutputBaseFilename=铁包金吉娃娃桌宠_D盘安装程序
+OutputBaseFilename=铁包金吉娃娃桌宠_V2.1.0_修正版
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 DisableProgramGroupPage=yes
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 [Files]
 Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
