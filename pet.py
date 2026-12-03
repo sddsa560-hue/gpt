@@ -206,54 +206,86 @@ class Pet(QWidget):
         self.update()
 
     def _draw_keyboard(self,p):
-        """Draw a clean perspective keyboard from vector shapes (no raster cutout edges)."""
-        # Outer chassis: dark graphite body with a subtle bevel.
-        shell = QPolygonF([QPointF(105, 309), QPointF(414, 315),
-                           QPointF(403, 382), QPointF(113, 377)])
+        """Vector recreation of Clack-Clack's compact, low-profile white keyboard."""
         p.save()
-        p.setPen(QPen(QColor("#17191d"), 2.0))
-        p.setBrush(QColor("#34383e"))
-        p.drawPolygon(shell)
-        inner = QPolygonF([QPointF(111, 313), QPointF(408, 319),
-                           QPointF(398, 376), QPointF(118, 371)])
-        p.setPen(QPen(QColor("#555b63"), 1.0))
-        p.setBrush(QColor("#22262c"))
-        p.drawPolygon(inner)
-        # Individual keys follow the same shallow perspective as the chassis.
+        # The reference is a shallow trapezoid: narrow at the back, broad at the front.
+        outer = QPolygonF([
+            QPointF(123, 309), QPointF(390, 311),
+            QPointF(408, 373), QPointF(105, 373)
+        ])
+        p.setPen(QPen(QColor("#17191b"), 1.8))
+        p.setBrush(QColor("#25282b"))
+        p.drawPolygon(outer)
+        # Dark front lip gives the case the same thin, beveled profile as the GIF.
+        lip = QPolygonF([
+            QPointF(108, 367), QPointF(405, 367),
+            QPointF(408, 373), QPointF(105, 373)
+        ])
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#111315"))
+        p.drawPolygon(lip)
+        deck = QPolygonF([
+            QPointF(126, 312), QPointF(387, 314),
+            QPointF(400, 365), QPointF(113, 365)
+        ])
+        p.setPen(QPen(QColor("#85817a"), 0.65))
+        p.setBrush(QColor("#d8d4ca"))
+        p.drawPolygon(deck)
+
         self.key_positions = {}
         rows = [
-            (["ESC","1","2","3","4","5","6","7","8","9","0","-","="], 124, 319, 19.0, 8.0, 12.5, 8.0),
-            (["Q","W","E","R","T","Y","U","I","O","P"], 130, 333, 23.0, 17.0, 12.5, 8.0),
-            (["A","S","D","F","G","H","J","K","L"], 139, 347, 24.0, 18.0, 12.5, 8.0),
-            (["Z","X","C","V","B","N","M"], 155, 361, 27.0, 19.0, 12.0, 8.0),
+            (["ESC","1","2","3","4","5","6","7","8","9","0","-","=","⌫"], 129, 315, 18.0, 5.5, 16.2, 8.2),
+            (["TAB","Q","W","E","R","T","Y","U","I","O","P","[","]"], 127, 325, 19.1, 5.8, 17.0, 8.1),
+            (["CAPS","A","S","D","F","G","H","J","K","L",";","'"], 125, 335, 20.4, 6.0, 18.0, 8.1),
+            (["SHIFT","Z","X","C","V","B","N","M",",",".","/"], 120, 345, 22.1, 6.4, 19.2, 8.0),
         ]
-        for labels, x0, y, step, offset, kw, kh in rows:
+        for row_index, (labels, x0, y0, step, skew, kw, kh) in enumerate(rows):
             for i, label in enumerate(labels):
                 x = x0 + i * step
-                key_rect = QRectF(x, y + i * 0.12, kw, kh)
-                pressed = label == self.active_key and time.monotonic() < self.key_until
-                p.setPen(QPen(QColor("#111318"), 0.8))
-                p.setBrush(QColor("#858b94") if pressed else QColor("#555c66"))
-                p.drawRoundedRect(key_rect, 2.0, 2.0)
-                p.setPen(QColor("#e4e7eb"))
-                p.setFont(QFont("Arial", 5, QFont.Bold))
-                p.drawText(key_rect, Qt.AlignCenter, label)
-                self.key_positions[label] = QPointF(key_rect.center().x(), key_rect.center().y())
-        # Modifier keys and spacebar complete the lower row.
-        for label, rect in [
-            ("CTRL", QRectF(145, 369, 31, 7)),
-            ("ALT", QRectF(181, 370, 25, 7)),
-            ("SPACE", QRectF(211, 370, 104, 7)),
-            ("ALT", QRectF(320, 371, 25, 7)),
-            ("CTRL", QRectF(349, 371, 34, 7)),
-        ]:
-            p.setPen(QPen(QColor("#111318"), 0.8))
-            p.setBrush(QColor("#555c66"))
-            p.drawRoundedRect(rect, 2.0, 2.0)
-            self.key_positions[label] = QPointF(rect.center().x(), rect.center().y())
-        p.setPen(QPen(QColor("#747b84"), 1.0))
-        p.setBrush(Qt.NoBrush)
-        p.drawLine(QPointF(118, 375), QPointF(397, 380))
+                y = y0 + i * (0.12 if row_index < 2 else 0.16)
+                # Slightly tapered keycaps follow the keyboard's perspective.
+                poly = QPolygonF([
+                    QPointF(x, y), QPointF(x + kw, y + 0.08),
+                    QPointF(x + kw + 1.1, y + kh), QPointF(x - 0.7, y + kh - 0.05)
+                ])
+                accent = label in ("ESC", "ENTER", "SHIFT")
+                p.setPen(QPen(QColor("#aaa69d"), 0.45))
+                p.setBrush(QColor("#d8b66d") if accent else QColor("#f5f2e9"))
+                p.drawPolygon(poly)
+                p.setPen(QColor("#4b4944"))
+                p.setFont(QFont("Arial", 4, QFont.Bold))
+                p.drawText(QRectF(x, y+0.3, kw, kh-0.3), Qt.AlignCenter, label if len(label) <= 3 else label[:2])
+                self.key_positions[label] = QPointF(x + kw/2, y + kh/2)
+
+        # Bottom modifier row and long space bar.
+        bottom = [
+            ("CTRL", QRectF(120, 355, 28, 7.2)),
+            ("FN", QRectF(149, 355, 19, 7.2)),
+            ("WIN", QRectF(170, 355, 20, 7.2)),
+            ("ALT", QRectF(192, 355, 20, 7.2)),
+            ("SPACE", QRectF(214, 355, 105, 7.2)),
+            ("ALT", QRectF(321, 355, 20, 7.2)),
+            ("FN", QRectF(343, 355, 19, 7.2)),
+            ("CTRL", QRectF(364, 355, 29, 7.2)),
+        ]
+        for label, r in bottom:
+            poly = QPolygonF([
+                QPointF(r.left(), r.top()), QPointF(r.right(), r.top()+0.1),
+                QPointF(r.right()+0.8, r.bottom()), QPointF(r.left()-0.6, r.bottom())
+            ])
+            p.setPen(QPen(QColor("#aaa69d"), 0.45))
+            p.setBrush(QColor("#f5f2e9"))
+            p.drawPolygon(poly)
+            if label != "SPACE":
+                p.setPen(QColor("#57534d"))
+                p.setFont(QFont("Arial", 3, QFont.Bold))
+                p.drawText(r, Qt.AlignCenter, label)
+            self.key_positions[label] = QPointF(r.center().x(), r.center().y())
+
+        # A small warm accent key at the far right mirrors the reference's gold key.
+        p.setPen(QPen(QColor("#b79555"), 0.45))
+        p.setBrush(QColor("#d5ad62"))
+        p.drawRoundedRect(QRectF(379, 355, 14, 7.2), 1.0, 1.0)
         p.restore()
 
     def _draw_original_paws(self,p,dog):
@@ -273,28 +305,31 @@ class Pet(QWidget):
             p.restore()
 
     def _draw_mouse(self,p):
-        """Draw a fully opaque vector mouse; animate its position without fading/blinking."""
+        """Low, white, softly tapered mouse with a small warm-metal scroll wheel."""
         mx, my = self.mouse_pos.x(), self.mouse_pos.y()
         p.save()
-        p.setPen(QPen(QColor("#20242a"), 1.8))
-        p.setBrush(QColor("#555d68"))
-        body = QPainterPath()
-        body.addRoundedRect(QRectF(mx-24, my-27, 48, 54), 21, 21)
-        p.drawPath(body)
-        p.setPen(QPen(QColor("#929aa5"), 1.2))
-        p.drawLine(QPointF(mx, my-22), QPointF(mx, my-3))
-        p.setPen(QPen(QColor("#171a1f"), 1.0))
-        p.setBrush(QColor("#c4cbd3"))
-        p.drawRoundedRect(QRectF(mx-2.5, my-19, 5, 10), 2, 2)
-        # Paw reaches onto the mouse body by moving geometrically, never by alpha fading.
-        reach = max(0.0, min(1.0, self.mouse_reach))
-        if reach > 0.04:
-            ext = 7.0 * reach
-            p.setPen(QPen(QColor("#5b3828"), 1.0))
-            p.setBrush(QColor("#b77b54"))
-            p.drawEllipse(QRectF(mx-9, my-4-ext, 18, 15+ext))
-            for i in range(3):
-                p.drawEllipse(QRectF(mx-8+i*6, my-9-ext, 5, 8))
+        p.translate(mx, my)
+        p.rotate(-24)
+        # Outer shell: a compact, slightly asymmetric oval, not an upright gaming mouse.
+        shell = QPainterPath()
+        shell.moveTo(0, -22)
+        shell.cubicTo(13, -22, 21, -10, 20, 3)
+        shell.cubicTo(19, 16, 10, 23, 0, 23)
+        shell.cubicTo(-11, 23, -20, 15, -20, 2)
+        shell.cubicTo(-20, -11, -12, -22, 0, -22)
+        shell.closeSubpath()
+        p.setPen(QPen(QColor("#66645f"), 1.05))
+        p.setBrush(QColor("#f2f0e9"))
+        p.drawPath(shell)
+        # Subtle top shell seam and wheel, matching the pale mouse in the reference GIF.
+        p.setPen(QPen(QColor("#aaa69d"), 0.75))
+        p.drawLine(QPointF(0, -18), QPointF(0, -3))
+        p.setPen(QPen(QColor("#a58a55"), 0.8))
+        p.setBrush(QColor("#d4b36f"))
+        p.drawRoundedRect(QRectF(-2.0, -5.5, 4.0, 8.0), 1.8, 1.8)
+        p.setPen(QPen(QColor("#eee8d8"), 0.55))
+        p.drawLine(QPointF(0, -4), QPointF(0, 1))
+        # Keep the shell opaque and stable; only the scroll wheel has a tiny highlight.
         p.restore()
 
     def _draw_face_animation(self,p,dog_rect):
