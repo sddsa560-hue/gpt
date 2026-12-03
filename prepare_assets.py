@@ -1,7 +1,7 @@
 from pathlib import Path
 import base64
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "a6451fb3-158c-4089-914c-857a3a529295.png"
@@ -20,7 +20,17 @@ def main():
     # Restore the two exact raster sprites cropped from the supplied one-frame reference.
     for asset in ("keyboard_ref", "mouse_ref"):
         encoded = (ROOT / f"{asset}.b64").read_text(encoding="ascii")
-        (ROOT / f"{asset}.png").write_bytes(base64.b64decode(encoded))
+        sprite_path = ROOT / f"{asset}.png"
+        sprite_path.write_bytes(base64.b64decode(encoded))
+        # Feather only the alpha boundary by a fraction of a pixel. This
+        # reduces stair-stepping/rough cutout edges without changing the
+        # supplied sprite's silhouette, perspective, or internal pixels.
+        sprite = Image.open(sprite_path).convert("RGBA")
+        alpha = sprite.getchannel("A")
+        softened = alpha.filter(ImageFilter.GaussianBlur(radius=0.55))
+        alpha = Image.blend(alpha, softened, 0.48)
+        sprite.putalpha(alpha)
+        sprite.save(sprite_path)
     source = Image.open(SOURCE).convert("RGBA")
     w, h = source.size
     sx, sy = w / 1280.0, h / 1199.0
