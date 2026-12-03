@@ -1,5 +1,5 @@
 #define MyAppName "铁包金吉娃娃桌宠"
-#define MyAppVersion "2.4.0"
+#define MyAppVersion "2.5.0"
 #define MyAppExeName "铁包金吉娃娃桌宠.exe"
 [Setup]
 AppId={{A89CBB52-1C8A-4D69-9C0D-2A1A2A2A2000}
@@ -8,7 +8,7 @@ AppVersion={#MyAppVersion}
 DefaultDirName=D:\铁包金吉娃娃桌宠
 DefaultGroupName={#MyAppName}
 OutputDir=dist
-OutputBaseFilename=铁包金吉娃娃桌宠_V2.4.0_矢量键鼠版
+OutputBaseFilename=铁包金吉娃娃桌宠_V2.5.0_矢量键鼠版
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 DisableProgramGroupPage=yes
