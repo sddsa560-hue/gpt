@@ -1,8 +1,9 @@
 import sys, math, random, time
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, Signal
-from PySide6.QtGui import QPixmap, QAction, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF
+from PySide6.QtGui import QPixmap, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QMessageBox
+from PySide6.QtCore import QSettings
 
 APP_NAME = "铁包金吉娃娃桌宠"
 IDLE_SLEEP_SECONDS = 90
@@ -39,7 +40,11 @@ class Pet(QWidget):
                 or self.keyboard_image.isNull() or self.mouse_image.isNull()):
             QMessageBox.critical(None, "素材丢失", "吉娃娃分层素材不完整，请重新安装。")
             raise SystemExit(1)
-        self.resize(520, 420)
+        self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
+        self.scale_factor = float(self.settings.value("petScale", 1.0))
+        if self.scale_factor not in (0.7, 0.85, 1.0, 1.15, 1.3):
+            self.scale_factor = 1.0
+        self.resize(round(520*self.scale_factor), round(420*self.scale_factor))
         screen = QApplication.primaryScreen().availableGeometry()
         self.move(screen.right()-self.width()-28, screen.bottom()-self.height()-32)
         self.drag_offset = None
@@ -274,6 +279,8 @@ class Pet(QWidget):
         p.setCompositionMode(QPainter.CompositionMode_SourceOver)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
+        # Scale the complete composition as one unit to preserve all relative positions.
+        p.scale(self.scale_factor, self.scale_factor)
         # Keep the original Chihuahua body stationary while the front legs reach.
         now=time.monotonic()
         bob=math.sin(self.breath_phase)*.7
@@ -309,9 +316,30 @@ class Pet(QWidget):
         for label,state in [("坐好","idle"),("睡一会儿","sleep"),("开心一下","happy")]:
             a=QAction(label,m); a.triggered.connect(lambda checked=False,s=state:self.set_manual_state(s)); m.addAction(a)
         m.addSeparator()
+        size_menu = m.addMenu("桌宠大小")
+        size_group = QActionGroup(size_menu)
+        size_group.setExclusive(True)
+        for factor, label in ((0.7, "较小 · 70%"), (0.85, "偏小 · 85%"),
+                              (1.0, "标准 · 100%"), (1.15, "偏大 · 115%"),
+                              (1.3, "较大 · 130%")):
+            action = QAction(label, size_menu)
+            action.setCheckable(True)
+            action.setChecked(abs(self.scale_factor-factor) < 0.001)
+            size_group.addAction(action)
+            size_menu.addAction(action)
+            action.triggered.connect(lambda checked=False, value=factor: self.set_pet_scale(value))
+        m.addSeparator()
         a=QAction("继续动画" if self.paused else "暂停动画",m); a.triggered.connect(self.toggle_pause); m.addAction(a)
         a=QAction("退出桌宠",m); a.triggered.connect(QApplication.quit); m.addAction(a)
         return m
+
+    def set_pet_scale(self, factor):
+        old_center = self.geometry().center()
+        self.scale_factor = factor
+        self.settings.setValue("petScale", factor)
+        self.resize(round(520*factor), round(420*factor))
+        self.move(old_center.x()-self.width()//2, old_center.y()-self.height()//2)
+        self.update()
 
     def set_manual_state(self,state):
         self.state=state; self.state_until=time.monotonic()+3
