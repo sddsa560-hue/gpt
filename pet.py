@@ -621,9 +621,17 @@ class Pet(QWidget):
             previous_bitmap = gdi32.SelectObject(memory_dc, dib)
             if not previous_bitmap or previous_bitmap == ctypes.c_void_p(-1).value:
                 raise ctypes.WinError(ctypes.get_last_error())
-            # QImage.Format_ARGB32_Premultiplied is BGRA byte order on Windows,
-            # exactly the premultiplied format required by AC_SRC_ALPHA.
-            ctypes.memmove(bits, image.constBits(), image.sizeInBytes())
+            # QImage.constBits() is a Python memoryview in PySide6; ctypes
+            # memmove requires a buffer object or an integer address, not that
+            # memoryview wrapper. Keep an owned byte copy alive during the call.
+            # The bytes preserve QImage's premultiplied BGRA byte order on Windows.
+            source_bytes = bytes(image.constBits())
+            expected_size = image.sizeInBytes()
+            if len(source_bytes) != expected_size:
+                raise RuntimeError(
+                    f"QImage buffer size mismatch: {len(source_bytes)} != {expected_size}"
+                )
+            ctypes.memmove(bits, source_bytes, expected_size)
 
             destination = _POINT(rect.left, rect.top)
             source = _POINT(0, 0)
