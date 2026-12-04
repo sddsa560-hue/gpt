@@ -723,6 +723,15 @@ def main():
                     "native_window_rect": rect_ok and rect.right > rect.left and rect.bottom > rect.top,
                 }
                 print("WINDOWS_LAYERED_SMOKE_TEST", checks)
+                print("WINDOWS_LAYERED_DIAGNOSTICS", {
+                    "frame_count": pet._layered_present_count,
+                    "animation_ticks": pet.tick,
+                    "timer_active": pet.timer.isActive(),
+                    "timer_interval_ms": pet.timer.interval(),
+                    "updates_enabled": pet.updatesEnabled(),
+                    "last_present_ok": pet._layered_last_present_ok,
+                    "last_present_error": pet._layered_last_present_error,
+                })
                 if not all(checks.values()):
                     print("LAYERED_RENDER_ERROR", pet._layered_last_present_error)
                     app.exit(2)
