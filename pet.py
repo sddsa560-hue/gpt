@@ -62,8 +62,11 @@ class Pet(QWidget):
         # one-frame transparent surface during rapid Windows repaints.
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
-        # The Windows presenter publishes a complete premultiplied-alpha frame
-        # after Qt has finished its QWidget paint transaction.
+        # On Windows the desktop pet is drawn only through a single native
+        # layered surface. Disable Qt backing-store paints so they cannot
+        # replace the native frame with a transient transparent buffer.
+        if sys.platform == "win32":
+            self.setUpdatesEnabled(False)
         self._layered_present_pending = False
         self._layered_present_count = 0
         self._layered_last_present_ok = False
@@ -164,7 +167,7 @@ class Pet(QWidget):
         self.state="typing"; self.state_until=now+.65
         self.frame_index=(self.frame_index+1)%4
         self.bubble_until=0
-        self.update()
+        self._request_render()
 
     def on_global_mouse(self,x,y):
         now=time.monotonic()
@@ -180,7 +183,7 @@ class Pet(QWidget):
             self.mouse_target=QPointF(max(56,min(106,tx)),max(306,min(354,ty)))
             self.mouse_reach=1.0
             self.state="mouse"; self.state_until=now+.55
-        self.update()
+        self._request_render()
 
     def _make_tray(self):
         if QSystemTrayIcon.isSystemTrayAvailable():
@@ -257,7 +260,7 @@ class Pet(QWidget):
             elif self.blink_clock>=5: self.blink_frame=0
         if self.state=="idle" and random.random()<.0018:
             self.state=random.choice(["tilt","yawn","happy"]); self.state_until=now+random.uniform(1.2,2.0)
-        self.update()
+        self._request_render()
 
     def _draw_keyboard(self,p):
         """Vector recreation of Clack-Clack's compact, low-profile white keyboard."""
@@ -401,14 +404,9 @@ class Pet(QWidget):
         p.restore()
 
     def paintEvent(self, event):
+        # Windows frames are updated independently through UpdateLayeredWindow;
+        # no QWidget backing-store frame is painted over the native surface.
         if sys.platform == "win32":
-            # Do not call UpdateLayeredWindow while Qt is still inside its
-            # paint transaction. Qt flushes its backing store after this event;
-            # publishing the native alpha frame on the next event-loop turn
-            # prevents that flush from overwriting the finished layered frame.
-            if not self._layered_present_pending:
-                self._layered_present_pending = True
-                QTimer.singleShot(0, self._render_and_present_layered)
             return
         painter = QPainter(self)
         self._draw_scene(painter)
@@ -533,8 +531,14 @@ class Pet(QWidget):
         Pet._win32_api_cache = cached
         return cached
 
+    def _request_render(self):
+        if sys.platform == "win32":
+            if self.isVisible():
+                self._render_and_present_layered()
+        else:
+            self.update()
+
     def _render_and_present_layered(self):
-        self._layered_present_pending = False
         if not self.isVisible():
             return
         try:
@@ -671,11 +675,11 @@ class Pet(QWidget):
         self.settings.setValue("petScale", factor)
         self.resize(round(520*factor), round(420*factor))
         self.move(old_center.x()-self.width()//2, old_center.y()-self.height()//2)
-        self.update()
+        self._request_render()
 
     def set_manual_state(self,state):
         self.state=state; self.state_until=time.monotonic()+3
-        self.last_activity=time.monotonic(); self.update()
+        self.last_activity=time.monotonic(); self._request_render()
     def toggle_pause(self): self.paused=not self.paused
     def mousePressEvent(self,e):
         if e.button()==Qt.LeftButton:
@@ -686,12 +690,14 @@ class Pet(QWidget):
             self.move(e.globalPosition().toPoint()-self.drag_offset); e.accept()
     def mouseReleaseEvent(self,e):
         if self.drag_offset is not None:
-            self.drag_offset=None; self.setCursor(Qt.ArrowCursor); self.update()
+            self.drag_offset=None; self.setCursor(Qt.ArrowCursor); self._request_render()
 
 def main():
     smoke_test = "--smoke-test" in sys.argv
     app=QApplication(sys.argv); app.setApplicationName(APP_NAME); app.setQuitOnLastWindowClosed(False)
     pet=Pet(); pet.show()
+    if sys.platform == "win32":
+        QTimer.singleShot(0, pet._render_and_present_layered)
     if smoke_test:
         def finish_smoke_test():
             try:
