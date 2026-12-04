@@ -1,7 +1,8 @@
-import sys, math, random, time
+import sys, math, random, time, ctypes
+from ctypes import wintypes
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, Signal
-from PySide6.QtGui import QPixmap, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF
+from PySide6.QtGui import QPixmap, QImage, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QMessageBox
 from PySide6.QtCore import QSettings
 
@@ -16,6 +17,38 @@ class InputBridge(QObject):
     key_pressed = Signal(str)
     mouse_moved = Signal(int, int)
 
+
+class _POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class _SIZE(ctypes.Structure):
+    _fields_ = [("cx", wintypes.LONG), ("cy", wintypes.LONG)]
+
+
+class _RECT(ctypes.Structure):
+    _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
+                ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+
+
+class _BLENDFUNCTION(ctypes.Structure):
+    _fields_ = [("BlendOp", wintypes.BYTE), ("BlendFlags", wintypes.BYTE),
+                ("SourceConstantAlpha", wintypes.BYTE), ("AlphaFormat", wintypes.BYTE)]
+
+
+class _BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
+                ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
+                ("biClrImportant", wintypes.DWORD)]
+
+
+class _BITMAPINFO(ctypes.Structure):
+    _fields_ = [("bmiHeader", _BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
+
+
 class Pet(QWidget):
     """A Chihuahua at a miniature desk. The original dog image is always drawn as one intact sprite."""
     def __init__(self):
@@ -29,6 +62,14 @@ class Pet(QWidget):
         # one-frame transparent surface during rapid Windows repaints.
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setMouseTracking(True)
+        # The Windows presenter publishes a complete premultiplied-alpha frame
+        # after Qt has finished its QWidget paint transaction.
+        self._layered_present_pending = False
+        self._layered_present_count = 0
+        self._layered_last_present_ok = False
+        self._layered_last_present_error = None
+        self._last_frame_alpha_samples = ()
+        self._last_frame_size = (0, 0)
         self.original = QPixmap(resource_path("a6451fb3-158c-4089-914c-857a3a529295.png"))
         self.body_layer = QPixmap(resource_path("body_layer.png"))
         self.paw_images = [
@@ -359,11 +400,21 @@ class Pet(QWidget):
             else: p.drawLine(r.left(),r.center().y(),r.right(),r.center().y())
         p.restore()
 
-    def paintEvent(self,event):
-        # Use Qt's standard translucent top-level QWidget paint path.
-        # Native UpdateLayeredWindow bypassed Qt's window lifecycle and could
-        # leave the entire pet invisible on some Windows 11 systems.
-        p = QPainter(self)
+    def paintEvent(self, event):
+        if sys.platform == "win32":
+            # Do not call UpdateLayeredWindow while Qt is still inside its
+            # paint transaction. Qt flushes its backing store after this event;
+            # publishing the native alpha frame on the next event-loop turn
+            # prevents that flush from overwriting the finished layered frame.
+            if not self._layered_present_pending:
+                self._layered_present_pending = True
+                QTimer.singleShot(0, self._render_and_present_layered)
+            return
+        painter = QPainter(self)
+        self._draw_scene(painter)
+        painter.end()
+
+    def _draw_scene(self, p):
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         # Scale the complete composition as one unit to preserve all relative positions.
@@ -432,6 +483,165 @@ class Pet(QWidget):
             p.setPen(QColor("#272727")); p.setBrush(QColor(255,248,225,238)); p.drawRoundedRect(QRectF(260,18,155,36),14,14)
             p.setFont(QFont("Microsoft YaHei UI",10,QFont.Bold)); p.drawText(QRectF(265,18,145,36),Qt.AlignCenter,self.bubble)
 
+    @staticmethod
+    def _win32_api():
+        cached = getattr(Pet, "_win32_api_cache", None)
+        if cached is not None:
+            return cached
+        if sys.platform != "win32":
+            raise RuntimeError("The layered-window presenter is available only on Windows.")
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        handle = ctypes.c_void_p
+        bool_type = wintypes.BOOL
+
+        # Explicit pointer-sized signatures are required on 64-bit Windows.
+        user32.GetWindowLongPtrW.argtypes = [handle, ctypes.c_int]
+        user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+        user32.SetWindowLongPtrW.argtypes = [handle, ctypes.c_int, ctypes.c_ssize_t]
+        user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+        user32.GetWindowRect.argtypes = [handle, ctypes.POINTER(_RECT)]
+        user32.GetWindowRect.restype = bool_type
+        user32.IsWindowVisible.argtypes = [handle]
+        user32.IsWindowVisible.restype = bool_type
+        user32.SetWindowPos.argtypes = [handle, handle, ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.SetWindowPos.restype = bool_type
+        user32.UpdateLayeredWindow.argtypes = [
+            handle, handle, ctypes.POINTER(_POINT), ctypes.POINTER(_SIZE), handle,
+            ctypes.POINTER(_POINT), wintypes.DWORD,
+            ctypes.POINTER(_BLENDFUNCTION), wintypes.DWORD,
+        ]
+        user32.UpdateLayeredWindow.restype = bool_type
+
+        gdi32.CreateCompatibleDC.argtypes = [handle]
+        gdi32.CreateCompatibleDC.restype = handle
+        gdi32.DeleteDC.argtypes = [handle]
+        gdi32.DeleteDC.restype = bool_type
+        gdi32.CreateDIBSection.argtypes = [
+            handle, ctypes.POINTER(_BITMAPINFO), wintypes.UINT,
+            ctypes.POINTER(handle), handle, wintypes.DWORD,
+        ]
+        gdi32.CreateDIBSection.restype = handle
+        gdi32.SelectObject.argtypes = [handle, handle]
+        gdi32.SelectObject.restype = handle
+        gdi32.DeleteObject.argtypes = [handle]
+        gdi32.DeleteObject.restype = bool_type
+
+        cached = {"user32": user32, "gdi32": gdi32}
+        Pet._win32_api_cache = cached
+        return cached
+
+    def _render_and_present_layered(self):
+        self._layered_present_pending = False
+        if not self.isVisible():
+            return
+        try:
+            dpr = max(1.0, float(self.devicePixelRatioF()))
+            width = max(1, round(self.width() * dpr))
+            height = max(1, round(self.height() * dpr))
+            frame = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
+            frame.setDevicePixelRatio(dpr)
+            frame.fill(Qt.transparent)
+            painter = QPainter(frame)
+            self._draw_scene(painter)
+            painter.end()
+            points = ((240, 210), (250, 350), (82, 332))
+            self._last_frame_alpha_samples = tuple(
+                frame.pixelColor(round(x * dpr), round(y * dpr)).alpha()
+                for x, y in points
+            )
+            self._last_frame_size = (frame.width(), frame.height())
+            self._present_layered_frame(frame)
+        except Exception as exc:
+            self._layered_last_present_ok = False
+            self._layered_last_present_error = repr(exc)
+
+    def _present_layered_frame(self, image):
+        api = self._win32_api()
+        user32, gdi32 = api["user32"], api["gdi32"]
+        hwnd = ctypes.c_void_p(int(self.winId()))
+        if not hwnd.value:
+            raise RuntimeError("The desktop-pet window handle is null.")
+
+        GWL_EXSTYLE = -20
+        WS_EX_LAYERED = 0x00080000
+        SWP_NOMOVE = 0x0002
+        SWP_NOSIZE = 0x0001
+        SWP_NOZORDER = 0x0004
+        SWP_NOACTIVATE = 0x0010
+        SWP_FRAMECHANGED = 0x0020
+        style = int(user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE))
+        if not (style & WS_EX_LAYERED):
+            ctypes.set_last_error(0)
+            previous_style = user32.SetWindowLongPtrW(
+                hwnd, GWL_EXSTYLE, ctypes.c_ssize_t(style | WS_EX_LAYERED).value
+            )
+            error = ctypes.get_last_error()
+            if previous_style == 0 and error:
+                raise ctypes.WinError(error)
+            changed = user32.SetWindowPos(
+                hwnd, None, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            )
+            if not changed:
+                raise ctypes.WinError(ctypes.get_last_error())
+
+        rect = _RECT()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+        width, height = image.width(), image.height()
+        if width <= 0 or height <= 0:
+            raise RuntimeError("The rendered frame has an invalid size.")
+        bitmap_info = _BITMAPINFO()
+        bitmap_info.bmiHeader = _BITMAPINFOHEADER(
+            ctypes.sizeof(_BITMAPINFOHEADER), width, -height, 1, 32, 0,
+            width * height * 4, 0, 0, 0, 0,
+        )
+
+        memory_dc = None
+        dib = None
+        previous_bitmap = None
+        try:
+            memory_dc = gdi32.CreateCompatibleDC(None)
+            if not memory_dc:
+                raise ctypes.WinError(ctypes.get_last_error())
+            bits = ctypes.c_void_p()
+            dib = gdi32.CreateDIBSection(
+                memory_dc, ctypes.byref(bitmap_info), 0, ctypes.byref(bits), None, 0
+            )
+            if not dib or not bits.value:
+                raise ctypes.WinError(ctypes.get_last_error())
+            previous_bitmap = gdi32.SelectObject(memory_dc, dib)
+            if not previous_bitmap or previous_bitmap == ctypes.c_void_p(-1).value:
+                raise ctypes.WinError(ctypes.get_last_error())
+            # QImage.Format_ARGB32_Premultiplied is BGRA byte order on Windows,
+            # exactly the premultiplied format required by AC_SRC_ALPHA.
+            ctypes.memmove(bits, image.constBits(), image.sizeInBytes())
+
+            destination = _POINT(rect.left, rect.top)
+            source = _POINT(0, 0)
+            size = _SIZE(width, height)
+            blend = _BLENDFUNCTION(0, 0, 255, 1)  # AC_SRC_OVER | AC_SRC_ALPHA
+            ok = user32.UpdateLayeredWindow(
+                hwnd, None, ctypes.byref(destination), ctypes.byref(size), memory_dc,
+                ctypes.byref(source), 0, ctypes.byref(blend), 0x00000002,  # ULW_ALPHA
+            )
+            if not ok:
+                raise ctypes.WinError(ctypes.get_last_error())
+            self._layered_present_count += 1
+            self._layered_last_present_ok = True
+            self._layered_last_present_error = None
+        finally:
+            if memory_dc and previous_bitmap:
+                gdi32.SelectObject(memory_dc, previous_bitmap)
+            if dib:
+                gdi32.DeleteObject(dib)
+            if memory_dc:
+                gdi32.DeleteDC(memory_dc)
+
     def contextMenuEvent(self,event): self._menu().exec(event.globalPos())
     def _menu(self):
         m=QMenu(); title=QAction("铁包金吉娃娃",m); title.setEnabled(False); m.addAction(title); m.addSeparator()
@@ -479,7 +689,35 @@ class Pet(QWidget):
             self.drag_offset=None; self.setCursor(Qt.ArrowCursor); self.update()
 
 def main():
+    smoke_test = "--smoke-test" in sys.argv
     app=QApplication(sys.argv); app.setApplicationName(APP_NAME); app.setQuitOnLastWindowClosed(False)
-    pet=Pet(); pet.show(); sys.exit(app.exec())
+    pet=Pet(); pet.show()
+    if smoke_test:
+        def finish_smoke_test():
+            try:
+                api = Pet._win32_api()
+                user32 = api["user32"]
+                hwnd = ctypes.c_void_p(int(pet.winId()))
+                style = int(user32.GetWindowLongPtrW(hwnd, -20))
+                rect = _RECT()
+                rect_ok = bool(user32.GetWindowRect(hwnd, ctypes.byref(rect)))
+                checks = {
+                    "window_visible": bool(pet.isVisible() and user32.IsWindowVisible(hwnd)),
+                    "layered_style": bool(style & 0x00080000),
+                    "layered_frames_presented": pet._layered_present_count >= 5 and pet._layered_last_present_ok,
+                    "dog_keyboard_mouse_pixels": len(pet._last_frame_alpha_samples) == 3 and all(a > 0 for a in pet._last_frame_alpha_samples),
+                    "native_window_rect": rect_ok and rect.right > rect.left and rect.bottom > rect.top,
+                }
+                print("WINDOWS_LAYERED_SMOKE_TEST", checks)
+                if not all(checks.values()):
+                    print("LAYERED_RENDER_ERROR", pet._layered_last_present_error)
+                    app.exit(2)
+                else:
+                    app.exit(0)
+            except Exception as exc:
+                print("WINDOWS_LAYERED_SMOKE_TEST_FAILED", repr(exc))
+                app.exit(3)
+        QTimer.singleShot(2500, finish_smoke_test)
+    sys.exit(app.exec())
 
 if __name__=="__main__": main()
