@@ -16,6 +16,11 @@ jobs:
       - name: Build app and installer
         shell: cmd
         run: build_windows.bat
+      - name: Smoke-test Windows layered renderer
+        shell: pwsh
+        run: |
+          py -3 pet.py --smoke-test
+          if ($LASTEXITCODE -ne 0) { throw "Windows layered renderer smoke test failed ($LASTEXITCODE)." }
       - name: Upload layer QA preview
         uses: actions/upload-artifact@v4
         with:
