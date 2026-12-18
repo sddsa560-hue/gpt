@@ -23,6 +23,28 @@ jobs:
         run: |
           python pet.py --smoke-test
           if ($LASTEXITCODE -ne 0) { throw "Windows layered renderer smoke test failed ($LASTEXITCODE)." }
+      - name: Install and smoke-test packaged EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:GITHUB_WORKSPACE 'dist\铁包金吉娃娃桌宠_V2.5.0_矢量键鼠版.exe'
+          $installDir = Join-Path $env:RUNNER_TEMP 'ChihuahuaDesktopPetInstallQA'
+          $smokeLog = Join-Path $env:TEMP 'ChihuahuaDesktopPet-smoke.log'
+          if (!(Test-Path $installer)) { throw "Installer missing: $installer" }
+          Remove-Item $smokeLog -Force -ErrorAction SilentlyContinue
+          $setupArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR="' + $installDir + '"'
+          $setup = Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Silent installer failed ($($setup.ExitCode))." }
+          $installedExe = Join-Path $installDir '铁包金吉娃娃桌宠.exe'
+          if (!(Test-Path $installedExe)) { throw "Installed EXE missing: $installedExe" }
+          $app = Start-Process -FilePath $installedExe -ArgumentList '--smoke-test' -WorkingDirectory $env:GITHUB_WORKSPACE -Wait -PassThru
+          if ($app.ExitCode -ne 0) { throw "Installed EXE smoke test failed ($($app.ExitCode))." }
+          if (!(Test-Path $smokeLog)) { throw "Installed EXE did not write its smoke-test log." }
+          $logText = Get-Content $smokeLog -Raw
+          foreach ($required in @('WINDOWS_LAYERED_SMOKE_TEST','keyboard_paws_alternate','mouse_forepaw_tracks_mouse','runtime_qa_captures')) {
+            if ($logText -notmatch $required) { throw "Installed EXE smoke log missing: $required" }
+          }
+          Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
       - name: Upload layer QA preview
         uses: actions/upload-artifact@v4
         with:
@@ -40,6 +62,7 @@ jobs:
             keyboard_ref.png
             mouse_ref.png
             desk_layout_preview.jpg
+            runtime_qa/
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
