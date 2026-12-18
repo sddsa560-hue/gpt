@@ -99,6 +99,19 @@ class Pet(QWidget):
                 or self.mouse_image.isNull()):
             QMessageBox.critical(None, "素材丢失", "吉娃娃分层素材不完整，请重新安装。")
             raise SystemExit(1)
+
+        # Cache all frequently drawn character layers close to their final
+        # desktop-pet size. Re-scaling 1312x1199 images on every animation
+        # frame caused multi-second first-frame stalls on some Windows hosts.
+        self.sprite_cache_size = (343, 345)  # enough for the largest 130% size
+        cache_w, cache_h = self.sprite_cache_size
+        self.body_layer = self.body_layer.scaled(
+            cache_w, cache_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation
+        )
+        self.paw_images = [
+            paw.scaled(cache_w, cache_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            for paw in self.paw_images
+        ]
         self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
         self.scale_factor = float(self.settings.value("petScale", 1.0))
         if self.scale_factor not in (0.7, 0.85, 1.0, 1.15, 1.3):
@@ -433,7 +446,7 @@ class Pet(QWidget):
             p.rotate(angle)
             p.scale(1.0,stretch)
             p.translate(-anchor.x(),-anchor.y())
-            p.drawPixmap(dog,self.paw_images[i],QRectF(self.original.rect()))
+            p.drawPixmap(dog,self.paw_images[i],QRectF(self.paw_images[i].rect()))
             p.restore()
 
     def _draw_mouse(self,p):
@@ -532,7 +545,7 @@ class Pet(QWidget):
         p.rotate(pose_angle)
         p.scale(pose_scale, pose_scale)
         p.translate(-center.x(), -center.y())
-        p.drawPixmap(dog,self.body_layer,QRectF(self.original.rect()))
+        p.drawPixmap(dog,self.body_layer,QRectF(self.body_layer.rect()))
         self._draw_face_animation(p,dog)
         p.restore()
 
