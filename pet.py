@@ -73,6 +73,15 @@ class Pet(QWidget):
         self._layered_last_present_error = None
         self._last_frame_alpha_samples = ()
         self._last_frame_size = (0, 0)
+        # Reuse one top-down DIB surface for every Windows frame. Recreating
+        # GDI objects 25 times per second adds avoidable churn and stutter.
+        self._layered_memory_dc = None
+        self._layered_dib = None
+        self._layered_previous_bitmap = None
+        self._layered_bits = None
+        self._layered_bitmap_size = (0, 0)
+        self._last_render_seconds = 0.0
+        self._last_present_seconds = 0.0
         self._animation_timeout_count = 0
         self._animation_early_return_count = 0
         self._animation_exception = None
@@ -589,6 +598,7 @@ class Pet(QWidget):
     def _render_and_present_layered(self):
         if not self.isVisible():
             return
+        started = time.perf_counter()
         try:
             dpr = max(1.0, float(self.devicePixelRatioF()))
             width = max(1, round(self.width() * dpr))
@@ -609,10 +619,76 @@ class Pet(QWidget):
         except Exception as exc:
             self._layered_last_present_ok = False
             self._layered_last_present_error = repr(exc)
+        finally:
+            self._last_render_seconds = time.perf_counter() - started
+
+    def _release_layered_surface(self):
+        if sys.platform != "win32":
+            return
+        memory_dc = self._layered_memory_dc
+        dib = self._layered_dib
+        previous_bitmap = self._layered_previous_bitmap
+        if memory_dc:
+            api = self._win32_api()
+            gdi32 = api["gdi32"]
+            if previous_bitmap:
+                gdi32.SelectObject(memory_dc, previous_bitmap)
+            if dib:
+                gdi32.DeleteObject(dib)
+            gdi32.DeleteDC(memory_dc)
+        self._layered_memory_dc = None
+        self._layered_dib = None
+        self._layered_previous_bitmap = None
+        self._layered_bits = None
+        self._layered_bitmap_size = (0, 0)
+
+    def _ensure_layered_surface(self, width, height):
+        if (self._layered_memory_dc and self._layered_dib and self._layered_bits
+                and self._layered_bitmap_size == (width, height)):
+            return
+        self._release_layered_surface()
+
+        api = self._win32_api()
+        gdi32 = api["gdi32"]
+        bitmap_info = _BITMAPINFO()
+        bitmap_info.bmiHeader = _BITMAPINFOHEADER(
+            ctypes.sizeof(_BITMAPINFOHEADER), width, -height, 1, 32, 0,
+            width * height * 4, 0, 0, 0, 0,
+        )
+        memory_dc = gdi32.CreateCompatibleDC(None)
+        if not memory_dc:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+        dib = None
+        previous_bitmap = None
+        bits = ctypes.c_void_p()
+        try:
+            dib = gdi32.CreateDIBSection(
+                memory_dc, ctypes.byref(bitmap_info), 0, ctypes.byref(bits), None, 0
+            )
+            if not dib or not bits.value:
+                raise ctypes.WinError(ctypes.get_last_error())
+            previous_bitmap = gdi32.SelectObject(memory_dc, dib)
+            if not previous_bitmap or previous_bitmap == ctypes.c_void_p(-1).value:
+                raise ctypes.WinError(ctypes.get_last_error())
+        except Exception:
+            if previous_bitmap:
+                gdi32.SelectObject(memory_dc, previous_bitmap)
+            if dib:
+                gdi32.DeleteObject(dib)
+            gdi32.DeleteDC(memory_dc)
+            raise
+
+        self._layered_memory_dc = memory_dc
+        self._layered_dib = dib
+        self._layered_previous_bitmap = previous_bitmap
+        self._layered_bits = bits
+        self._layered_bitmap_size = (width, height)
 
     def _present_layered_frame(self, image):
+        started = time.perf_counter()
         api = self._win32_api()
-        user32, gdi32 = api["user32"], api["gdi32"]
+        user32 = api["user32"]
         hwnd = ctypes.c_void_p(int(self.winId()))
         if not hwnd.value:
             raise RuntimeError("The desktop-pet window handle is null.")
@@ -647,60 +723,33 @@ class Pet(QWidget):
         width, height = image.width(), image.height()
         if width <= 0 or height <= 0:
             raise RuntimeError("The rendered frame has an invalid size.")
-        bitmap_info = _BITMAPINFO()
-        bitmap_info.bmiHeader = _BITMAPINFOHEADER(
-            ctypes.sizeof(_BITMAPINFOHEADER), width, -height, 1, 32, 0,
-            width * height * 4, 0, 0, 0, 0,
+        self._ensure_layered_surface(width, height)
+
+        # QImage.constBits() is a Python memoryview in PySide6; copy it into
+        # an owned byte buffer before writing to the persistent GDI DIB.
+        source_bytes = bytes(image.constBits())
+        expected_size = image.sizeInBytes()
+        if len(source_bytes) != expected_size:
+            raise RuntimeError(
+                f"QImage buffer size mismatch: {len(source_bytes)} != {expected_size}"
+            )
+        ctypes.memmove(self._layered_bits, source_bytes, expected_size)
+
+        destination = _POINT(rect.left, rect.top)
+        source = _POINT(0, 0)
+        size = _SIZE(width, height)
+        blend = _BLENDFUNCTION(0, 0, 255, 1)  # AC_SRC_OVER | AC_SRC_ALPHA
+        ok = user32.UpdateLayeredWindow(
+            hwnd, None, ctypes.byref(destination), ctypes.byref(size),
+            self._layered_memory_dc, ctypes.byref(source), 0,
+            ctypes.byref(blend), 0x00000002,  # ULW_ALPHA
         )
-
-        memory_dc = None
-        dib = None
-        previous_bitmap = None
-        try:
-            memory_dc = gdi32.CreateCompatibleDC(None)
-            if not memory_dc:
-                raise ctypes.WinError(ctypes.get_last_error())
-            bits = ctypes.c_void_p()
-            dib = gdi32.CreateDIBSection(
-                memory_dc, ctypes.byref(bitmap_info), 0, ctypes.byref(bits), None, 0
-            )
-            if not dib or not bits.value:
-                raise ctypes.WinError(ctypes.get_last_error())
-            previous_bitmap = gdi32.SelectObject(memory_dc, dib)
-            if not previous_bitmap or previous_bitmap == ctypes.c_void_p(-1).value:
-                raise ctypes.WinError(ctypes.get_last_error())
-            # QImage.constBits() is a Python memoryview in PySide6; ctypes
-            # memmove requires a buffer object or an integer address, not that
-            # memoryview wrapper. Keep an owned byte copy alive during the call.
-            # The bytes preserve QImage's premultiplied BGRA byte order on Windows.
-            source_bytes = bytes(image.constBits())
-            expected_size = image.sizeInBytes()
-            if len(source_bytes) != expected_size:
-                raise RuntimeError(
-                    f"QImage buffer size mismatch: {len(source_bytes)} != {expected_size}"
-                )
-            ctypes.memmove(bits, source_bytes, expected_size)
-
-            destination = _POINT(rect.left, rect.top)
-            source = _POINT(0, 0)
-            size = _SIZE(width, height)
-            blend = _BLENDFUNCTION(0, 0, 255, 1)  # AC_SRC_OVER | AC_SRC_ALPHA
-            ok = user32.UpdateLayeredWindow(
-                hwnd, None, ctypes.byref(destination), ctypes.byref(size), memory_dc,
-                ctypes.byref(source), 0, ctypes.byref(blend), 0x00000002,  # ULW_ALPHA
-            )
-            if not ok:
-                raise ctypes.WinError(ctypes.get_last_error())
-            self._layered_present_count += 1
-            self._layered_last_present_ok = True
-            self._layered_last_present_error = None
-        finally:
-            if memory_dc and previous_bitmap:
-                gdi32.SelectObject(memory_dc, previous_bitmap)
-            if dib:
-                gdi32.DeleteObject(dib)
-            if memory_dc:
-                gdi32.DeleteDC(memory_dc)
+        self._last_present_seconds = time.perf_counter() - started
+        if not ok:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self._layered_present_count += 1
+        self._layered_last_present_ok = True
+        self._layered_last_present_error = None
 
     def contextMenuEvent(self,event): self._menu().exec(event.globalPos())
     def _menu(self):
@@ -754,6 +803,8 @@ def main():
     pet=Pet(); pet.show()
     if sys.platform == "win32":
         QTimer.singleShot(0, pet._render_and_present_layered)
+    if sys.platform == "win32":
+        app.aboutToQuit.connect(pet._release_layered_surface)
     if smoke_test:
         def finish_smoke_test():
             try:
@@ -785,6 +836,9 @@ def main():
                     "updates_enabled": pet.updatesEnabled(),
                     "last_present_ok": pet._layered_last_present_ok,
                     "last_present_error": pet._layered_last_present_error,
+                    "last_render_ms": round(pet._last_render_seconds * 1000, 2),
+                    "last_present_ms": round(pet._last_present_seconds * 1000, 2),
+                    "persistent_dib": bool(pet._layered_dib and pet._layered_memory_dc),
                 })
                 if not all(checks.values()):
                     print("LAYERED_RENDER_ERROR", pet._layered_last_present_error)
