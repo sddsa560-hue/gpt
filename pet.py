@@ -2,7 +2,7 @@ import sys, math, random, time, ctypes, threading
 from ctypes import wintypes
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, Signal
-from PySide6.QtGui import QPixmap, QImage, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF
+from PySide6.QtGui import QPixmap, QImage, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF, QLinearGradient
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QMessageBox
 from PySide6.QtCore import QSettings
 
@@ -336,6 +336,13 @@ class Pet(QWidget):
             self.mouse_pos += mouse_error * 0.24
         if now>self.key_until:
             self.paw_reach_target=[QPointF(0,0),QPointF(0,0)]
+        # In mouse mode the left foreleg follows the eased desktop-mouse sprite.
+        # Its shoulder remains anchored to the Chihuahua body, so the arm never
+        # appears as a detached paw floating beside the mouse.
+        if self.state=="mouse" and self.mouse_reach>.08:
+            left_shoulder=QPointF(205,218)
+            self.paw_reach_target[0]=self.mouse_pos-left_shoulder
+            self.paw_reach_target[1]=QPointF(0,0)
         for i in range(2):
             self.paw_reach[i] += (self.paw_reach_target[i]-self.paw_reach[i])*.24
         self.breath_phase += .055
@@ -443,19 +450,95 @@ class Pet(QWidget):
         p.restore()
 
     def _draw_original_paws(self,p,dog):
-        """Animate only paw pixels extracted from the supplied Chihuahua artwork."""
-        anchors=(QPointF(dog.left()+414/1280*dog.width(),dog.top()+817/1199*dog.height()),
-                 QPointF(dog.left()+741/1280*dog.width(),dog.top()+827/1199*dog.height()))
+        """Keep the Chihuahua's real paws and animate a connected, tapered forearm."""
+        anchors=(
+            QPointF(dog.left()+414/1280*dog.width(),dog.top()+817/1199*dog.height()),
+            QPointF(dog.left()+741/1280*dog.width(),dog.top()+827/1199*dog.height()),
+        )
+        shoulders=(QPointF(205,218),QPointF(265,218))
+
         for i,anchor in enumerate(anchors):
             reach=self.paw_reach[i]
+            distance=math.hypot(reach.x(),reach.y())
+            progress=max(0.0,min(1.0,distance/128.0))
+
+            # Fade the original resting paw as it leaves the body, preventing
+            # a duplicate foot while the same paw travels toward a key or mouse.
+            resting_alpha=1.0-progress
+            if resting_alpha>0.015:
+                p.save()
+                p.setOpacity(resting_alpha)
+                p.drawPixmap(dog,self.paw_images[i],QRectF(self.paw_images[i].rect()))
+                p.restore()
+
+            if distance<5.0:
+                continue
+
+            shoulder=shoulders[i]
+            dx=reach.x()
+            dy=reach.y()
+            ux=dx/distance
+            uy=dy/distance
+            nx=-uy
+            ny=ux
+            wrist=QPointF(shoulder.x()+dx,shoulder.y()+dy)
+            wrist_base=QPointF(wrist.x()-ux*11.0,wrist.y()-uy*11.0)
+
+            # Curved/tapered charcoal fur shape, not a straight rectangular rod.
+            arm=QPainterPath()
+            arm.moveTo(shoulder.x()+nx*15.0,shoulder.y()+ny*15.0)
+            arm.cubicTo(
+                shoulder.x()+ux*distance*.25+nx*19.0,
+                shoulder.y()+uy*distance*.25+ny*19.0,
+                wrist_base.x()-ux*distance*.08+nx*11.0,
+                wrist_base.y()-uy*distance*.08+ny*11.0,
+                wrist_base.x()+nx*9.0,wrist_base.y()+ny*9.0,
+            )
+            arm.lineTo(wrist_base.x()-nx*9.0,wrist_base.y()-ny*9.0)
+            arm.cubicTo(
+                wrist_base.x()-ux*distance*.08-nx*11.0,
+                wrist_base.y()-uy*distance*.08-ny*11.0,
+                shoulder.x()+ux*distance*.25-nx*19.0,
+                shoulder.y()+uy*distance*.25-ny*19.0,
+                shoulder.x()-nx*15.0,shoulder.y()-ny*15.0,
+            )
+            arm.closeSubpath()
+
             p.save()
-            p.translate(anchor.x(),anchor.y())
-            stretch=1.0+max(0.0,min(0.82,reach.y()/105.0))
-            angle=max(-13.0,min(13.0,reach.x()*0.055))
-            p.rotate(angle)
-            p.scale(1.0,stretch)
-            p.translate(-anchor.x(),-anchor.y())
-            p.drawPixmap(dog,self.paw_images[i],QRectF(self.paw_images[i].rect()))
+            p.setPen(QPen(QColor("#252422"),3.4,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+            gradient=QLinearGradient(shoulder,wrist)
+            gradient.setColorAt(0.0,QColor("#4b4946"))
+            gradient.setColorAt(0.55,QColor("#403e3b"))
+            gradient.setColorAt(1.0,QColor("#333230"))
+            p.setBrush(gradient)
+            p.drawPath(arm)
+
+            # A fine highlight along the upper curve gives the arm the same
+            # soft, brushed charcoal finish as the Chihuahua's coat.
+            highlight=QPainterPath()
+            highlight.moveTo(shoulder.x()+nx*9.0,shoulder.y()+ny*9.0)
+            highlight.cubicTo(
+                shoulder.x()+ux*distance*.28+nx*12.0,
+                shoulder.y()+uy*distance*.28+ny*12.0,
+                wrist_base.x()-ux*distance*.05+nx*6.0,
+                wrist_base.y()-uy*distance*.05+ny*6.0,
+                wrist_base.x()+nx*5.0,wrist_base.y()+ny*5.0,
+            )
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(104,100,94,95),1.15,Qt.SolidLine,Qt.RoundCap))
+            p.drawPath(highlight)
+
+            # Use the paw crop from the supplied Chihuahua artwork at the wrist.
+            # Mirroring the same real paw keeps the two hands visually consistent.
+            paw_w=34.0
+            paw_h=23.0
+            paw_rect=QRectF(wrist.x()-paw_w/2.0,wrist.y()-paw_h/2.0,paw_w,paw_h)
+            p.setOpacity(max(.15,min(1.0,progress*1.15)))
+            if i==1:
+                p.translate(wrist.x(),wrist.y())
+                p.scale(-1.0,1.0)
+                p.translate(-wrist.x(),-wrist.y())
+            p.drawPixmap(paw_rect,self.mouse_paw,QRectF(self.mouse_paw.rect()))
             p.restore()
 
     def _draw_mouse(self,p):
@@ -562,7 +645,11 @@ class Pet(QWidget):
         # highlight below changes during typing.
         p.drawPixmap(0, 0, self.keyboard_cache)
 
-        # Reapply exactly the same body transform for the two extracted paw sprites.
+        # Draw the mouse below the reaching forepaw so the Chihuahua visibly
+        # rests its paw on the mouse instead of the mouse covering the paw.
+        self._draw_mouse(p)
+
+        # Reapply exactly the same body transform for the anchored forelegs.
         p.save()
         p.translate(center.x(), center.y())
         p.rotate(pose_angle)
@@ -570,8 +657,6 @@ class Pet(QWidget):
         p.translate(-center.x(), -center.y())
         self._draw_original_paws(p,dog)
         p.restore()
-
-        self._draw_mouse(p)
         # A small overlay highlights the currently pressed key without redrawing
         # the complete keyboard or its text labels on every frame.
         if self.active_key and time.monotonic() < self.key_until:
