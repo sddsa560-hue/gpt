@@ -1,4 +1,4 @@
-import sys, math, random, time, ctypes
+import sys, math, random, time, ctypes, threading
 from ctypes import wintypes
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, Signal
@@ -16,6 +16,7 @@ def resource_path(relative):
 class InputBridge(QObject):
     key_pressed = Signal(str)
     mouse_moved = Signal(int, int)
+    animation_tick = Signal()
 
 
 class _POINT(ctypes.Structure):
@@ -141,12 +142,19 @@ class Pet(QWidget):
         self.bridge.key_pressed.connect(self.on_key)
         self.bridge.mouse_moved.connect(self.on_global_mouse)
         self._start_input_listeners()
-        # Use Qt's one-shot scheduler as a self-rescheduling frame clock.
-        # The hosted Windows GUI runner showed an active QTimer object that never
-        # delivered timeout signals, while QTimer.singleShot did deliver events.
+        # Drive frame cadence from a small daemon clock thread and marshal each
+        # tick to the GUI thread via a queued Qt signal. This avoids relying on a
+        # flaky Windows GUI-runner QTimer delivery path; all drawing remains GUI-only.
         self._animation_interval_ms = 40
         self._animation_clock_active = True
-        QTimer.singleShot(self._animation_interval_ms, self, self._on_animation_timeout)
+        self._animation_stop_event = threading.Event()
+        self.bridge.animation_tick.connect(self._on_animation_timeout, Qt.QueuedConnection)
+        self._animation_thread = threading.Thread(
+            target=self._animation_clock_loop,
+            name="ChihuahuaAnimationClock",
+            daemon=True,
+        )
+        self._animation_thread.start()
         self.tray=None; self._make_tray()
 
     def _start_input_listeners(self):
@@ -255,6 +263,26 @@ class Pet(QWidget):
                 self.state_until = now + .42
         self.last_mouse_screen_pos = current
 
+    def _animation_clock_loop(self):
+        interval = self._animation_interval_ms / 1000.0
+        next_tick = time.monotonic() + interval
+        while not self._animation_stop_event.wait(max(0.0, next_tick - time.monotonic())):
+            try:
+                self.bridge.animation_tick.emit()
+            except RuntimeError:
+                break
+            next_tick += interval
+            now = time.monotonic()
+            if next_tick < now - interval:
+                next_tick = now + interval
+
+    def _stop_animation_worker(self):
+        self._animation_clock_active = False
+        self._animation_stop_event.set()
+        worker = getattr(self, "_animation_thread", None)
+        if worker and worker.is_alive() and threading.current_thread() is not worker:
+            worker.join(timeout=1.0)
+
     def _on_animation_timeout(self):
         if not self._animation_clock_active:
             return
@@ -262,12 +290,8 @@ class Pet(QWidget):
         try:
             self.animate()
         except Exception as exc:
-            # Keep the frame clock alive if one animation callback fails.
             self._animation_exception = repr(exc)
             self._request_render()
-        finally:
-            if self._animation_clock_active:
-                QTimer.singleShot(self._animation_interval_ms, self, self._on_animation_timeout)
 
     def animate(self):
         if self.paused or self.drag_offset is not None:
@@ -803,6 +827,7 @@ def main():
     pet=Pet(); pet.show()
     if sys.platform == "win32":
         QTimer.singleShot(0, pet._render_and_present_layered)
+    app.aboutToQuit.connect(pet._stop_animation_worker)
     if sys.platform == "win32":
         app.aboutToQuit.connect(pet._release_layered_surface)
     if smoke_test:
@@ -826,8 +851,9 @@ def main():
                 print("WINDOWS_LAYERED_DIAGNOSTICS", {
                     "frame_count": pet._layered_present_count,
                     "animation_ticks": pet.tick,
-                    "timer_active": pet._animation_clock_active,
+                    "timer_active": pet._animation_thread.is_alive(),
                     "timer_interval_ms": pet._animation_interval_ms,
+                    "timer_is_daemon": pet._animation_thread.daemon,
                     "animation_timeout_signals": pet._animation_timeout_count,
                     "animation_early_returns": pet._animation_early_return_count,
                     "paused": pet.paused,
