@@ -73,6 +73,9 @@ class Pet(QWidget):
         self._layered_last_present_error = None
         self._last_frame_alpha_samples = ()
         self._last_frame_size = (0, 0)
+        self._animation_timeout_count = 0
+        self._animation_early_return_count = 0
+        self._animation_exception = None
         self.original = QPixmap(resource_path("a6451fb3-158c-4089-914c-857a3a529295.png"))
         self.body_layer = QPixmap(resource_path("body_layer.png"))
         self.paw_images = [
@@ -129,7 +132,12 @@ class Pet(QWidget):
         self.bridge.key_pressed.connect(self.on_key)
         self.bridge.mouse_moved.connect(self.on_global_mouse)
         self._start_input_listeners()
-        self.timer=QTimer(self); self.timer.setTimerType(Qt.PreciseTimer); self.timer.timeout.connect(self.animate); self.timer.start(40)
+        # Parent the animation clock to QApplication, not the translucent QWidget.
+        # This keeps animation events independent from QWidget update suppression.
+        self.timer = QTimer(QApplication.instance())
+        self.timer.setTimerType(Qt.PreciseTimer)
+        self.timer.timeout.connect(self._on_animation_timeout)
+        self.timer.start(40)
         self.tray=None; self._make_tray()
 
     def _start_input_listeners(self):
@@ -225,8 +233,20 @@ class Pet(QWidget):
                 self.state_until = now + .42
         self.last_mouse_screen_pos = current
 
+    def _on_animation_timeout(self):
+        self._animation_timeout_count += 1
+        try:
+            self.animate()
+        except Exception as exc:
+            # A Python exception in a Qt slot must not silently kill visible
+            # animation. Keep the timer alive and retain the error for QA.
+            self._animation_exception = repr(exc)
+            self._request_render()
+
     def animate(self):
-        if self.paused or self.drag_offset is not None: return
+        if self.paused or self.drag_offset is not None:
+            self._animation_early_return_count += 1
+            return
         self._poll_cursor_for_mouse()
         now=time.monotonic(); self.tick+=1
         if now>self.state_until and self.state not in ("sleep","idle"):
@@ -719,6 +739,7 @@ def main():
                     "window_visible": bool(pet.isVisible() and user32.IsWindowVisible(hwnd)),
                     "layered_style": bool(style & 0x00080000),
                     "layered_frames_presented": pet._layered_present_count >= 5 and pet._layered_last_present_ok,
+                    "animation_timer_running": pet._animation_timeout_count >= 5 and pet.tick >= 5,
                     "dog_keyboard_mouse_pixels": len(pet._last_frame_alpha_samples) == 3 and all(a > 0 for a in pet._last_frame_alpha_samples),
                     "native_window_rect": rect_ok and rect.right > rect.left and rect.bottom > rect.top,
                 }
@@ -728,6 +749,12 @@ def main():
                     "animation_ticks": pet.tick,
                     "timer_active": pet.timer.isActive(),
                     "timer_interval_ms": pet.timer.interval(),
+                    "timer_thread_is_gui": pet.timer.thread() == app.thread(),
+                    "animation_timeout_signals": pet._animation_timeout_count,
+                    "animation_early_returns": pet._animation_early_return_count,
+                    "paused": pet.paused,
+                    "drag_active": pet.drag_offset is not None,
+                    "animation_exception": pet._animation_exception,
                     "updates_enabled": pet.updatesEnabled(),
                     "last_present_ok": pet._layered_last_present_ok,
                     "last_present_error": pet._layered_last_present_error,
