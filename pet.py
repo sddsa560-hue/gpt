@@ -137,7 +137,7 @@ class Pet(QWidget):
         # delivered timeout signals, while QTimer.singleShot did deliver events.
         self._animation_interval_ms = 40
         self._animation_clock_active = True
-        QTimer.singleShot(self._animation_interval_ms, self._on_animation_timeout)
+        QTimer.singleShot(self._animation_interval_ms, self, self._on_animation_timeout)
         self.tray=None; self._make_tray()
 
     def _start_input_listeners(self):
@@ -258,7 +258,7 @@ class Pet(QWidget):
             self._request_render()
         finally:
             if self._animation_clock_active:
-                QTimer.singleShot(self._animation_interval_ms, self._on_animation_timeout)
+                QTimer.singleShot(self._animation_interval_ms, self, self._on_animation_timeout)
 
     def animate(self):
         if self.paused or self.drag_offset is not None:
