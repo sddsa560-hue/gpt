@@ -132,12 +132,12 @@ class Pet(QWidget):
         self.bridge.key_pressed.connect(self.on_key)
         self.bridge.mouse_moved.connect(self.on_global_mouse)
         self._start_input_listeners()
-        # Parent the animation clock to QApplication, not the translucent QWidget.
-        # This keeps animation events independent from QWidget update suppression.
-        self.timer = QTimer(QApplication.instance())
-        self.timer.setTimerType(Qt.PreciseTimer)
-        self.timer.timeout.connect(self._on_animation_timeout)
-        self.timer.start(40)
+        # Use Qt's one-shot scheduler as a self-rescheduling frame clock.
+        # The hosted Windows GUI runner showed an active QTimer object that never
+        # delivered timeout signals, while QTimer.singleShot did deliver events.
+        self._animation_interval_ms = 40
+        self._animation_clock_active = True
+        QTimer.singleShot(self._animation_interval_ms, self._on_animation_timeout)
         self.tray=None; self._make_tray()
 
     def _start_input_listeners(self):
@@ -234,14 +234,18 @@ class Pet(QWidget):
         self.last_mouse_screen_pos = current
 
     def _on_animation_timeout(self):
+        if not self._animation_clock_active:
+            return
         self._animation_timeout_count += 1
         try:
             self.animate()
         except Exception as exc:
-            # A Python exception in a Qt slot must not silently kill visible
-            # animation. Keep the timer alive and retain the error for QA.
+            # Keep the frame clock alive if one animation callback fails.
             self._animation_exception = repr(exc)
             self._request_render()
+        finally:
+            if self._animation_clock_active:
+                QTimer.singleShot(self._animation_interval_ms, self._on_animation_timeout)
 
     def animate(self):
         if self.paused or self.drag_offset is not None:
@@ -747,9 +751,8 @@ def main():
                 print("WINDOWS_LAYERED_DIAGNOSTICS", {
                     "frame_count": pet._layered_present_count,
                     "animation_ticks": pet.tick,
-                    "timer_active": pet.timer.isActive(),
-                    "timer_interval_ms": pet.timer.interval(),
-                    "timer_thread_is_gui": pet.timer.thread() == app.thread(),
+                    "timer_active": pet._animation_clock_active,
+                    "timer_interval_ms": pet._animation_interval_ms,
                     "animation_timeout_signals": pet._animation_timeout_count,
                     "animation_early_returns": pet._animation_early_return_count,
                     "paused": pet.paused,
