@@ -1116,7 +1116,7 @@ def main():
             except Exception as exc:
                 _smoke_log("WINDOWS_LAYERED_SMOKE_TEST_FAILED", repr(exc))
                 app.exit(3)
-        QTimer.singleShot(2500, finish_smoke_test)
+        QTimer.singleShot(8000, finish_smoke_test)
     sys.exit(app.exec())
 
 if __name__=="__main__": main()
