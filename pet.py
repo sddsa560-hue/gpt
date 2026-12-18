@@ -1116,7 +1116,26 @@ def main():
             except Exception as exc:
                 _smoke_log("WINDOWS_LAYERED_SMOKE_TEST_FAILED", repr(exc))
                 app.exit(3)
-        QTimer.singleShot(2500, finish_smoke_test)
+        # Do not take the animation snapshot at a fixed short delay. The first
+        # layered frame can be expensive on a cold Windows runner (font and
+        # Qt image caches are initialized on that frame). A fixed 2.5 s timer
+        # could therefore fire before the GUI thread has serviced the worker's
+        # queued animation signals. Wait non-blockingly for real rendered
+        # frames, with a hard timeout so a broken animation loop still fails.
+        smoke_deadline = time.monotonic() + 20.0
+
+        def wait_for_animation():
+            enough_frames = (
+                pet._layered_present_count >= 40
+                and pet.tick >= 40
+                and pet._animation_timeout_count >= 40
+            )
+            if enough_frames or time.monotonic() >= smoke_deadline:
+                finish_smoke_test()
+            else:
+                QTimer.singleShot(50, wait_for_animation)
+
+        QTimer.singleShot(50, wait_for_animation)
     sys.exit(app.exec())
 
 if __name__=="__main__": main()
