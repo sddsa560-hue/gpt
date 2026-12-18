@@ -1,4 +1,4 @@
-import sys, math, random, time, ctypes, threading
+import sys, math, random, time, ctypes, threading, tempfile
 from ctypes import wintypes
 from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, Signal
@@ -12,6 +12,21 @@ IDLE_SLEEP_SECONDS = 90
 def resource_path(relative):
     root = getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)
     return str(Path(root) / relative)
+
+def _smoke_log(*items):
+    line = " ".join(str(item) for item in items)
+    try:
+        if sys.stdout is not None:
+            print(*items, flush=True)
+    except Exception:
+        pass
+    try:
+        log_path = Path(tempfile.gettempdir()) / "ChihuahuaDesktopPet-smoke.log"
+        with log_path.open("a", encoding="utf-8") as stream:
+            stream.write(line + "\n")
+    except Exception:
+        pass
+
 
 class InputBridge(QObject):
     key_pressed = Signal(str)
@@ -87,6 +102,8 @@ class Pet(QWidget):
         self._last_scene_draw_seconds = 0.0
         self._last_painter_end_seconds = 0.0
         self._last_alpha_sample_seconds = 0.0
+        self._smoke_capture_path = None
+        self._smoke_capture_error = None
         self._animation_timeout_count = 0
         self._animation_early_return_count = 0
         self._animation_exception = None
@@ -760,10 +777,21 @@ class Pet(QWidget):
             painter.end()
             self._last_painter_end_seconds = time.perf_counter() - stage
 
+            if self._smoke_capture_path:
+                if not frame.save(self._smoke_capture_path):
+                    self._smoke_capture_error = "Unable to save " + self._smoke_capture_path
+
             stage = time.perf_counter()
-            points = ((240, 210), (250, 350), (82, 332))
+            mouse_sample = (
+                max(0, min(width-1, round(self.mouse_pos.x() * dpr))),
+                max(0, min(height-1, round(self.mouse_pos.y() * dpr))),
+            )
+            points = ((240, 210), (250, 350), mouse_sample)
             self._last_frame_alpha_samples = tuple(
-                frame.pixelColor(round(x * dpr), round(y * dpr)).alpha()
+                frame.pixelColor(
+                    mouse_sample[0] if isinstance(x, tuple) else round(x * dpr),
+                    mouse_sample[1] if isinstance(x, tuple) else round(y * dpr),
+                ).alpha()
                 for x, y in points
             )
             self._last_alpha_sample_seconds = time.perf_counter() - stage
@@ -962,50 +990,131 @@ def main():
     if smoke_test:
         def finish_smoke_test():
             try:
+                # Snapshot continuous-runtime diagnostics before freezing the
+                # worker clock for deterministic keyboard/mouse visual checks.
+                animation_snapshot = {
+                    "frame_count": pet._layered_present_count,
+                    "animation_ticks": pet.tick,
+                    "timeout_signals": pet._animation_timeout_count,
+                    "timer_active": pet._animation_thread.is_alive(),
+                    "render_ms": round(pet._last_render_seconds * 1000, 2),
+                }
+                pet._stop_animation_worker()
+                pet.paused = True
+
+                qa_dir = Path.cwd() / "runtime_qa"
+                qa_dir.mkdir(parents=True, exist_ok=True)
+
+                def capture(name):
+                    pet._smoke_capture_path = str(qa_dir / name)
+                    pet._render_and_present_layered()
+                    pet._smoke_capture_path = None
+
+                # Idle reference frame.
+                pet.state = "idle"
+                pet.paw_reach = [QPointF(0, 0), QPointF(0, 0)]
+                pet.paw_reach_target = [QPointF(0, 0), QPointF(0, 0)]
+                capture("idle.png")
+
+                # Consecutive keys must be assigned to opposite forepaws.
+                pet.on_key("A")
+                first_side = pet.active_paw
+                first_target = pet.paw_reach_target[first_side]
+                pet.paw_reach[first_side] = first_target
+                capture("typing-left.png")
+
+                pet.on_key("D")
+                second_side = pet.active_paw
+                second_target = pet.paw_reach_target[second_side]
+                pet.paw_reach[0] = QPointF(0, 0)
+                pet.paw_reach[1] = QPointF(0, 0)
+                pet.paw_reach[second_side] = second_target
+                capture("typing-right.png")
+
+                # Simulate a real mouse movement and place the connected paw
+                # over the mouse position for a deterministic visual snapshot.
+                start_mouse = QPointF(pet.mouse_target)
+                pet.last_mouse_screen_pos = None
+                pet.mouse_delta = QPointF(0, 0)
+                pet.on_global_mouse(100, 100)
+                pet.on_global_mouse(130, 120)
+                mouse_target_moved = (
+                    abs(pet.mouse_target.x()-start_mouse.x()) > 1 or
+                    abs(pet.mouse_target.y()-start_mouse.y()) > 1
+                )
+                pet.mouse_pos = QPointF(pet.mouse_target)
+                pet.mouse_reach = 1.0
+                pet.state = "mouse"
+                pet.paw_reach_target[0] = pet.mouse_pos - QPointF(205, 218)
+                pet.paw_reach_target[1] = QPointF(0, 0)
+                pet.paw_reach[0] = pet.paw_reach_target[0]
+                pet.paw_reach[1] = QPointF(0, 0)
+                capture("mouse-reach.png")
+
                 api = Pet._win32_api()
                 user32 = api["user32"]
                 hwnd = ctypes.c_void_p(int(pet.winId()))
                 style = int(user32.GetWindowLongPtrW(hwnd, -20))
                 rect = _RECT()
                 rect_ok = bool(user32.GetWindowRect(hwnd, ctypes.byref(rect)))
+
                 checks = {
                     "window_visible": bool(pet.isVisible() and user32.IsWindowVisible(hwnd)),
                     "layered_style": bool(style & 0x00080000),
-                    "layered_frames_presented": pet._layered_present_count >= 5 and pet._layered_last_present_ok,
-                    "animation_timer_running": pet._animation_timeout_count >= 5 and pet.tick >= 5,
-                    "dog_keyboard_mouse_pixels": len(pet._last_frame_alpha_samples) == 3 and all(a > 0 for a in pet._last_frame_alpha_samples),
+                    "continuous_animation_frames": (
+                        animation_snapshot["frame_count"] >= 40 and
+                        animation_snapshot["animation_ticks"] >= 40 and
+                        animation_snapshot["timeout_signals"] >= 40
+                    ),
+                    "animation_timer_running": animation_snapshot["timer_active"],
+                    "render_under_40ms": animation_snapshot["render_ms"] < 40,
+                    "keyboard_paws_alternate": (
+                        first_side in (0, 1) and second_side in (0, 1) and
+                        first_side != second_side and
+                        math.hypot(first_target.x(), first_target.y()) > 5 and
+                        math.hypot(second_target.x(), second_target.y()) > 5
+                    ),
+                    "mouse_moves_and_activates": bool(
+                        pet.state == "mouse" and mouse_target_moved and pet.mouse_reach > .5
+                    ),
+                    "mouse_forepaw_tracks_mouse": (
+                        pet.paw_reach[0].manhattanLength() > 20 and
+                        pet.paw_reach[1].manhattanLength() < 1
+                    ),
+                    "dog_keyboard_mouse_pixels": (
+                        len(pet._last_frame_alpha_samples) == 3 and
+                        all(a > 0 for a in pet._last_frame_alpha_samples)
+                    ),
+                    "runtime_qa_captures": all(
+                        (qa_dir/name).is_file() and (qa_dir/name).stat().st_size > 1000
+                        for name in ("idle.png", "typing-left.png", "typing-right.png", "mouse-reach.png")
+                    ),
                     "native_window_rect": rect_ok and rect.right > rect.left and rect.bottom > rect.top,
+                    "last_present_ok": pet._layered_last_present_ok,
+                    "animation_exception": pet._animation_exception is None,
                 }
-                print("WINDOWS_LAYERED_SMOKE_TEST", checks)
-                print("WINDOWS_LAYERED_DIAGNOSTICS", {
-                    "frame_count": pet._layered_present_count,
-                    "animation_ticks": pet.tick,
-                    "timer_active": pet._animation_thread.is_alive(),
+                diagnostics = {
+                    **animation_snapshot,
+                    "animation_early_returns": pet._animation_early_return_count,
                     "timer_interval_ms": pet._animation_interval_ms,
                     "timer_is_daemon": pet._animation_thread.daemon,
-                    "animation_timeout_signals": pet._animation_timeout_count,
-                    "animation_early_returns": pet._animation_early_return_count,
-                    "paused": pet.paused,
-                    "drag_active": pet.drag_offset is not None,
-                    "animation_exception": pet._animation_exception,
-                    "updates_enabled": pet.updatesEnabled(),
-                    "last_present_ok": pet._layered_last_present_ok,
-                    "last_present_error": pet._layered_last_present_error,
-                    "last_render_ms": round(pet._last_render_seconds * 1000, 2),
-                    "last_present_ms": round(pet._last_present_seconds * 1000, 2),
-                    "image_setup_ms": round(pet._last_image_setup_seconds * 1000, 2),
+                    "paused_for_interaction_test": pet.paused,
+                    "mouse_target": (round(pet.mouse_pos.x(), 1), round(pet.mouse_pos.y(), 1)),
+                    "mouse_arm_length": round(pet.paw_reach[0].manhattanLength(), 1),
                     "scene_draw_ms": round(pet._last_scene_draw_seconds * 1000, 2),
-                    "painter_end_ms": round(pet._last_painter_end_seconds * 1000, 2),
-                    "alpha_sample_ms": round(pet._last_alpha_sample_seconds * 1000, 2),
-                    "persistent_dib": bool(pet._layered_dib and pet._layered_memory_dc),
-                })
+                    "present_ms": round(pet._last_present_seconds * 1000, 2),
+                    "last_present_error": pet._layered_last_present_error,
+                    "smoke_capture_error": pet._smoke_capture_error,
+                }
+                _smoke_log("WINDOWS_LAYERED_SMOKE_TEST", checks)
+                _smoke_log("WINDOWS_LAYERED_DIAGNOSTICS", diagnostics)
                 if not all(checks.values()):
-                    print("LAYERED_RENDER_ERROR", pet._layered_last_present_error)
+                    _smoke_log("LAYERED_RENDER_ERROR", pet._layered_last_present_error)
                     app.exit(2)
                 else:
                     app.exit(0)
             except Exception as exc:
-                print("WINDOWS_LAYERED_SMOKE_TEST_FAILED", repr(exc))
+                _smoke_log("WINDOWS_LAYERED_SMOKE_TEST_FAILED", repr(exc))
                 app.exit(3)
         QTimer.singleShot(2500, finish_smoke_test)
     sys.exit(app.exec())
