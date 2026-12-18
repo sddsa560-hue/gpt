@@ -161,18 +161,31 @@ class Pet(QWidget):
 
     def on_key(self,label):
         now=time.monotonic()
-        label=label.upper()
-        self.last_activity=now; self.active_key=label; self.key_until=now+.38
+        raw_label=label.upper()
+        aliases={
+            "BACKSPACE":"⌫", "SHIFT_L":"SHIFT", "SHIFT_R":"SHIFT",
+            "CTRL_L":"CTRL", "CTRL_R":"CTRL", "ALT_L":"ALT", "ALT_R":"ALT",
+            "CAPS_LOCK":"CAPS", "RETURN":"ENTER",
+        }
+        label=aliases.get(raw_label, raw_label)
+        self.last_activity=now
+        self.active_key=label
+        self.key_until=now+.38
         kp=self.key_positions.get(label)
         if kp:
+            # The reference animation alternates paws for consecutive keystrokes,
+            # rather than assigning a paw solely from the key's horizontal position.
             shoulders=(QPointF(205,218), QPointF(265,218))
-            side=0 if kp.x()<220 else 1
+            side=self.tap_side
             self.active_paw=side
             shoulder=shoulders[side]
             self.paw_reach_target[side]=QPointF(kp.x()-shoulder.x(),kp.y()-shoulder.y())
             self.paw_reach_target[1-side]=QPointF(0,0)
-        self.last_key_time=now; self.tap_side=1-self.tap_side; self.tap_until=now+.22
-        self.state="typing"; self.state_until=now+.65
+        self.tap_side=1-self.tap_side
+        self.last_key_time=now
+        self.tap_until=now+.22
+        self.state="typing"
+        self.state_until=now+.65
         self.frame_index=(self.frame_index+1)%4
         self.bubble_until=0
         self._request_render()
@@ -330,8 +343,13 @@ class Pet(QWidget):
                     QPointF(x + kw + 1.1, y + kh), QPointF(x - 0.7, y + kh - 0.05)
                 ])
                 accent = label in ("ESC", "ENTER", "SHIFT")
-                p.setPen(QPen(QColor("#aaa69d"), 0.45))
-                p.setBrush(QColor("#d8b66d") if accent else QColor("#f5f2e9"))
+                pressed = (time.monotonic() < self.key_until and
+                           (self.active_key == label or
+                            (label == "⌫" and self.active_key == "⌫")))
+                p.setPen(QPen(QColor("#8b6737" if pressed else "#aaa69d"),
+                              0.9 if pressed else 0.45))
+                p.setBrush(QColor("#c99c50") if pressed else
+                           (QColor("#d8b66d") if accent else QColor("#f5f2e9")))
                 p.drawPolygon(poly)
                 p.setPen(QColor("#4b4944"))
                 p.setFont(QFont("Arial", 4, QFont.Bold))
@@ -390,7 +408,10 @@ class Pet(QWidget):
         mx, my = self.mouse_pos.x(), self.mouse_pos.y()
         p.save()
         p.translate(mx, my)
-        p.rotate(-24)
+        # A tiny responsive tilt makes cursor movement readable without hiding
+        # or fading the mouse when the pointer stops.
+        tilt = max(-4.0, min(4.0, self.mouse_delta.x() * 0.08))
+        p.rotate(-24 + tilt)
         # Outer shell: a compact, slightly asymmetric oval, not an upright gaming mouse.
         shell = QPainterPath()
         shell.moveTo(0, -22)
@@ -448,7 +469,8 @@ class Pet(QWidget):
         if self.state=="typing" and now<self.tap_until: bob-=.45
         elif self.state=="mouse" and self.mouse_reach>.1:
             bob-=.5*self.mouse_reach
-        dog=QRectF(112+sway,85+bob,264,265)
+        mouse_lean = self.mouse_reach if self.state=="mouse" else 0.0
+        dog=QRectF(112+sway-5.0*mouse_lean,85+bob+1.5*mouse_lean,264,265)
 
         # The dog now has visible but restrained idle motion: breathing, a gentle
         # whole-body weight shift, occasional head-tilt poses, and a happy bounce.
@@ -465,6 +487,8 @@ class Pet(QWidget):
             pose_angle = -1.8 + math.sin(self.breath_phase * 0.7) * 0.45
         elif self.state == "typing":
             pose_angle *= 0.25
+        elif self.state == "mouse":
+            pose_angle += 2.4 * mouse_lean
 
         # Draw the Chihuahua body behind the desk, then composite the extracted
         # original paws above the keyboard. This keeps the forepaws visibly resting
