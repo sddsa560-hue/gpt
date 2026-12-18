@@ -786,13 +786,13 @@ class Pet(QWidget):
                 max(0, min(width-1, round(self.mouse_pos.x() * dpr))),
                 max(0, min(height-1, round(self.mouse_pos.y() * dpr))),
             )
-            points = ((240, 210), (250, 350), mouse_sample)
+            points = (
+                (round(240 * dpr), round(210 * dpr)),
+                (round(250 * dpr), round(350 * dpr)),
+                mouse_sample,
+            )
             self._last_frame_alpha_samples = tuple(
-                frame.pixelColor(
-                    mouse_sample[0] if isinstance(x, tuple) else round(x * dpr),
-                    mouse_sample[1] if isinstance(x, tuple) else round(y * dpr),
-                ).alpha()
-                for x, y in points
+                frame.pixelColor(x, y).alpha() for x, y in points
             )
             self._last_alpha_sample_seconds = time.perf_counter() - stage
             self._last_frame_size = (frame.width(), frame.height())
