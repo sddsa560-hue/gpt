@@ -11,6 +11,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify pinned Python
+        run: python -c "import sys; print(sys.executable); print(sys.version); assert sys.version_info[:2] == (3, 12)"
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Build app and installer
@@ -19,7 +21,7 @@ jobs:
       - name: Smoke-test Windows layered renderer
         shell: pwsh
         run: |
-          py -3 pet.py --smoke-test
+          python pet.py --smoke-test
           if ($LASTEXITCODE -ne 0) { throw "Windows layered renderer smoke test failed ($LASTEXITCODE)." }
       - name: Upload layer QA preview
         uses: actions/upload-artifact@v4
