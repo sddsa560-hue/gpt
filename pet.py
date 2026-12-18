@@ -83,6 +83,10 @@ class Pet(QWidget):
         self._layered_bitmap_size = (0, 0)
         self._last_render_seconds = 0.0
         self._last_present_seconds = 0.0
+        self._last_image_setup_seconds = 0.0
+        self._last_scene_draw_seconds = 0.0
+        self._last_painter_end_seconds = 0.0
+        self._last_alpha_sample_seconds = 0.0
         self._animation_timeout_count = 0
         self._animation_early_return_count = 0
         self._animation_exception = None
@@ -640,17 +644,28 @@ class Pet(QWidget):
             dpr = max(1.0, float(self.devicePixelRatioF()))
             width = max(1, round(self.width() * dpr))
             height = max(1, round(self.height() * dpr))
+            stage = time.perf_counter()
             frame = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
             frame.setDevicePixelRatio(dpr)
             frame.fill(Qt.transparent)
+            self._last_image_setup_seconds = time.perf_counter() - stage
+
             painter = QPainter(frame)
+            stage = time.perf_counter()
             self._draw_scene(painter)
+            self._last_scene_draw_seconds = time.perf_counter() - stage
+
+            stage = time.perf_counter()
             painter.end()
+            self._last_painter_end_seconds = time.perf_counter() - stage
+
+            stage = time.perf_counter()
             points = ((240, 210), (250, 350), (82, 332))
             self._last_frame_alpha_samples = tuple(
                 frame.pixelColor(round(x * dpr), round(y * dpr)).alpha()
                 for x, y in points
             )
+            self._last_alpha_sample_seconds = time.perf_counter() - stage
             self._last_frame_size = (frame.width(), frame.height())
             self._present_layered_frame(frame)
         except Exception as exc:
@@ -877,6 +892,10 @@ def main():
                     "last_present_error": pet._layered_last_present_error,
                     "last_render_ms": round(pet._last_render_seconds * 1000, 2),
                     "last_present_ms": round(pet._last_present_seconds * 1000, 2),
+                    "image_setup_ms": round(pet._last_image_setup_seconds * 1000, 2),
+                    "scene_draw_ms": round(pet._last_scene_draw_seconds * 1000, 2),
+                    "painter_end_ms": round(pet._last_painter_end_seconds * 1000, 2),
+                    "alpha_sample_ms": round(pet._last_alpha_sample_seconds * 1000, 2),
                     "persistent_dib": bool(pet._layered_dib and pet._layered_memory_dc),
                 })
                 if not all(checks.values()):
