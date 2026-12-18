@@ -155,6 +155,8 @@ class Pet(QWidget):
         self.frame_index = 0
         self.bubble = ""
         self.bubble_until = 0.0
+        self.keyboard_cache = None
+        self._build_keyboard_cache()
         self.bridge = InputBridge()
         self.bridge.key_pressed.connect(self.on_key)
         self.bridge.mouse_moved.connect(self.on_global_mouse)
@@ -349,8 +351,16 @@ class Pet(QWidget):
             self.state=random.choice(["tilt","yawn","happy"]); self.state_until=now+random.uniform(1.2,2.0)
         self._request_render()
 
+    def _build_keyboard_cache(self):
+        image = QImage(520, 420, QImage.Format_ARGB32_Premultiplied)
+        image.fill(Qt.transparent)
+        painter = QPainter(image)
+        self._draw_keyboard(painter)
+        painter.end()
+        self.keyboard_cache = QPixmap.fromImage(image)
+
     def _draw_keyboard(self,p):
-        """Vector recreation of Clack-Clack's compact, low-profile white keyboard."""
+        """Draw the static keyboard once; animation frames reuse its cached pixmap."""
         p.save()
         # The reference is a shallow trapezoid: narrow at the back, broad at the front.
         outer = QPolygonF([
@@ -393,13 +403,8 @@ class Pet(QWidget):
                     QPointF(x + kw + 1.1, y + kh), QPointF(x - 0.7, y + kh - 0.05)
                 ])
                 accent = label in ("ESC", "ENTER", "SHIFT")
-                pressed = (time.monotonic() < self.key_until and
-                           (self.active_key == label or
-                            (label == "⌫" and self.active_key == "⌫")))
-                p.setPen(QPen(QColor("#8b6737" if pressed else "#aaa69d"),
-                              0.9 if pressed else 0.45))
-                p.setBrush(QColor("#c99c50") if pressed else
-                           (QColor("#d8b66d") if accent else QColor("#f5f2e9")))
+                p.setPen(QPen(QColor("#aaa69d"), 0.45))
+                p.setBrush(QColor("#d8b66d") if accent else QColor("#f5f2e9"))
                 p.drawPolygon(poly)
                 p.setPen(QColor("#4b4944"))
                 p.setFont(QFont("Arial", 4, QFont.Bold))
@@ -553,7 +558,9 @@ class Pet(QWidget):
         self._draw_face_animation(p,dog)
         p.restore()
 
-        self._draw_keyboard(p)
+        # The keyboard is a pre-rendered static layer; only the active key
+        # highlight below changes during typing.
+        p.drawPixmap(0, 0, self.keyboard_cache)
 
         # Reapply exactly the same body transform for the two extracted paw sprites.
         p.save()
@@ -565,6 +572,15 @@ class Pet(QWidget):
         p.restore()
 
         self._draw_mouse(p)
+        # A small overlay highlights the currently pressed key without redrawing
+        # the complete keyboard or its text labels on every frame.
+        if self.active_key and time.monotonic() < self.key_until:
+            key_point = self.key_positions.get(self.active_key)
+            if key_point is not None:
+                flash = QRectF(key_point.x()-8.5, key_point.y()-5.5, 17.0, 11.0)
+                p.setPen(QPen(QColor("#8b6737"), 0.8))
+                p.setBrush(QColor(201, 156, 80, 175))
+                p.drawRoundedRect(flash, 1.5, 1.5)
         # Key label floats briefly above the key row, without storing a typing history.
         if self.active_key and time.monotonic()<self.key_until:
             kp=self.key_positions.get(self.active_key,QPointF(220,300))
