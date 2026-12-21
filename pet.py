@@ -120,7 +120,8 @@ class Pet(QWidget):
         self.keyboard_ref = QPixmap(resource_path("keyboard_ref.png"))
         if (self.original.isNull() or self.body_layer.isNull()
                 or any(paw.isNull() for paw in self.paw_images) or self.mouse_paw.isNull()
-                or self.mouse_image.isNull() or self.keyboard_ref.isNull()):
+                or self.mouse_image.isNull() or self.keyboard_ref.isNull()
+                or self.foreleg_image.isNull()):
             QMessageBox.critical(None, "素材丢失", "吉娃娃分层素材不完整，请重新安装。")
             raise SystemExit(1)
 
@@ -136,10 +137,7 @@ class Pet(QWidget):
             paw.scaled(cache_w, cache_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             for paw in self.paw_images
         ]
-        # Sample the real charcoal coat as a texture for the moving forelegs.
-        # The reaching limbs are clipped from this source texture rather than
-        # painted as flat geometric rods.
-        self.arm_texture = self.body_layer.copy(QRect(165, 265, 28, 65))
+        self.foreleg_image = QPixmap(resource_path("front_arm.png"))
         self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
         self.scale_factor = float(self.settings.value("petScale", 1.0))
         if self.scale_factor not in (0.7, 0.85, 1.0, 1.15, 1.3):
@@ -483,7 +481,7 @@ class Pet(QWidget):
         p.restore()
 
     def _draw_original_paws(self,p,dog):
-        """Animate broad, curved, coat-textured forelegs ending in the original paws."""
+        """Move a continuous illustrated foreleg; retain the exact source paw at its tip."""
         shoulders=(QPointF(205,218),QPointF(265,218))
 
         for i in range(2):
@@ -491,8 +489,7 @@ class Pet(QWidget):
             distance=math.hypot(reach.x(),reach.y())
             progress=max(0.0,min(1.0,distance/150.0))
 
-            # Keep the exact source paws at rest. Fade them only while the
-            # corresponding complete foreleg is reaching away from the body.
+            # Original paw remains at its exact resting position until it lifts.
             if progress < 0.995:
                 p.save()
                 p.setOpacity(1.0-progress)
@@ -503,64 +500,32 @@ class Pet(QWidget):
 
             shoulder=shoulders[i]
             dx,dy=reach.x(),reach.y()
-            ux,uy=dx/distance,dy/distance
-            nx,ny=-uy,ux
             wrist=QPointF(shoulder.x()+dx,shoulder.y()+dy)
-            wrist_base=QPointF(wrist.x()-ux*13.0,wrist.y()-uy*13.0)
+            angle=math.degrees(math.atan2(dy,dx))-90.0
 
-            # A curved, tapered silhouette follows the natural shoulder-to-paw
-            # sweep in the reference. The width remains substantial at the
-            # shoulder and wrist, avoiding the old thin stick-like appearance.
-            bend=(0.13*distance) * (1.0 if i==0 else -1.0)
-            shoulder_half=22.0
-            wrist_half=14.5
-            arm=QPainterPath()
-            arm.moveTo(shoulder.x()+nx*shoulder_half,
-                       shoulder.y()+ny*shoulder_half)
-            arm.cubicTo(
-                shoulder.x()+ux*distance*.30+nx*25.0+nx*bend*.08,
-                shoulder.y()+uy*distance*.30+ny*25.0+ny*bend*.08,
-                wrist_base.x()-ux*distance*.12+nx*19.0+nx*bend*.28,
-                wrist_base.y()-uy*distance*.12+ny*19.0+ny*bend*.28,
-                wrist_base.x()+nx*wrist_half,wrist_base.y()+ny*wrist_half)
-            arm.lineTo(wrist_base.x()-nx*wrist_half,
-                       wrist_base.y()-ny*wrist_half)
-            arm.cubicTo(
-                wrist_base.x()-ux*distance*.12-nx*19.0-nx*bend*.28,
-                wrist_base.y()-uy*distance*.12-ny*19.0-ny*bend*.28,
-                shoulder.x()+ux*distance*.30-nx*25.0-nx*bend*.08,
-                shoulder.y()+uy*distance*.30-ny*25.0-ny*bend*.08,
-                shoulder.x()-nx*shoulder_half,
-                shoulder.y()-ny*shoulder_half)
-            arm.closeSubpath()
-
-            # Clip an enlarged patch of the Chihuahua's own fur into the limb
-            # silhouette; this preserves the hand-drawn coat texture and avoids
-            # the synthetic flat fill that made the previous arm look like a rod.
+            # This is a complete, textured foreleg sprite, not a drawn bar.
+            # Its shoulder begins slightly inside the chest so the furry top
+            # blends into the original body while the leg swings toward the key.
             p.save()
-            p.setClipPath(arm)
-            bounds=arm.boundingRect().adjusted(-2,-2,2,2)
-            texture=self.arm_texture
-            p.drawPixmap(bounds,texture,QRectF(texture.rect()))
-            p.restore()
-
-            # Fine dark contour keeps the limb attached to the original drawing.
-            p.save()
-            p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor("#292826"),1.8,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
-            p.drawPath(arm)
-            p.restore()
-
-            # Reuse the exact paw pixels from the Chihuahua reference and rotate
-            # them into the direction of travel so the toes lead the movement.
-            paw_w,paw_h=43.0,31.0
-            p.save()
-            p.translate(wrist.x(),wrist.y())
-            p.rotate(math.degrees(math.atan2(dy,dx))-90.0)
+            p.translate(shoulder.x(),shoulder.y())
+            p.rotate(angle)
             if i==1:
                 p.scale(-1.0,1.0)
-            p.setOpacity(max(.35,min(1.0,progress*1.25)))
-            paw_rect=QRectF(-paw_w/2.0,-paw_h/2.0,paw_w,paw_h)
+            p.setOpacity(max(.45,min(1.0,progress*1.2)))
+            arm_width=52.0
+            arm_height=max(62.0,distance+18.0)
+            arm_rect=QRectF(-arm_width/2.0,-18.0,arm_width,arm_height)
+            p.drawPixmap(arm_rect,self.foreleg_image,QRectF(self.foreleg_image.rect()))
+            p.restore()
+
+            # Overlay the Chihuahua's original paw pixels at the moving wrist.
+            p.save()
+            p.translate(wrist.x(),wrist.y())
+            p.rotate(angle)
+            if i==1:
+                p.scale(-1.0,1.0)
+            p.setOpacity(max(.5,min(1.0,progress*1.25)))
+            paw_rect=QRectF(-22.0,-16.0,44.0,32.0)
             p.drawPixmap(paw_rect,self.mouse_paw,QRectF(self.mouse_paw.rect()))
             p.restore()
 
