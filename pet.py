@@ -139,7 +139,7 @@ class Pet(QWidget):
         # Sample the real charcoal coat as a texture for the moving forelegs.
         # The reaching limbs are clipped from this source texture rather than
         # painted as flat geometric rods.
-        self.arm_texture = self.body_layer.copy(QRect(150, 225, 55, 90))
+        self.arm_texture = self.body_layer.copy(QRect(165, 265, 28, 65))
         self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
         self.scale_factor = float(self.settings.value("petScale", 1.0))
         if self.scale_factor not in (0.7, 0.85, 1.0, 1.15, 1.3):
