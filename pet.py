@@ -395,7 +395,7 @@ class Pet(QWidget):
         painter.setCompositionMode(QPainter.CompositionMode_Clear)
         painter.fillRect(QRectF(92, 302, 332, 82), Qt.transparent)
         painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
-        painter.drawPixmap(QRectF(100, 308, 312, 67), self.keyboard_ref)
+        painter.drawPixmap(QRectF(100, 308, 312, 67), self.keyboard_ref, QRectF(self.keyboard_ref.rect()))
         painter.end()
         self.keyboard_cache = QPixmap.fromImage(image)
 
