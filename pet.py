@@ -135,6 +135,10 @@ class Pet(QWidget):
             paw.scaled(cache_w, cache_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             for paw in self.paw_images
         ]
+        # Sample the real charcoal coat as a texture for the moving forelegs.
+        # The reaching limbs are clipped from this source texture rather than
+        # painted as flat geometric rods.
+        self.arm_texture = self.body_layer.copy(QRect(28, 178, 92, 132))
         self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
         self.scale_factor = float(self.settings.value("petScale", 1.0))
         if self.scale_factor not in (0.7, 0.85, 1.0, 1.15, 1.3):
@@ -471,94 +475,84 @@ class Pet(QWidget):
         p.restore()
 
     def _draw_original_paws(self,p,dog):
-        """Keep the Chihuahua's real paws and animate a connected, tapered forearm."""
-        anchors=(
-            QPointF(dog.left()+414/1280*dog.width(),dog.top()+817/1199*dog.height()),
-            QPointF(dog.left()+741/1280*dog.width(),dog.top()+827/1199*dog.height()),
-        )
+        """Animate broad, curved, coat-textured forelegs ending in the original paws."""
         shoulders=(QPointF(205,218),QPointF(265,218))
 
-        for i,anchor in enumerate(anchors):
+        for i in range(2):
             reach=self.paw_reach[i]
             distance=math.hypot(reach.x(),reach.y())
-            progress=max(0.0,min(1.0,distance/128.0))
+            progress=max(0.0,min(1.0,distance/150.0))
 
-            # Fade the original resting paw as it leaves the body, preventing
-            # a duplicate foot while the same paw travels toward a key or mouse.
-            resting_alpha=1.0-progress
-            if resting_alpha>0.015:
+            # Keep the exact source paws at rest. Fade them only while the
+            # corresponding complete foreleg is reaching away from the body.
+            if progress < 0.995:
                 p.save()
-                p.setOpacity(resting_alpha)
+                p.setOpacity(1.0-progress)
                 p.drawPixmap(dog,self.paw_images[i],QRectF(self.paw_images[i].rect()))
                 p.restore()
-
             if distance<5.0:
                 continue
 
             shoulder=shoulders[i]
-            dx=reach.x()
-            dy=reach.y()
-            ux=dx/distance
-            uy=dy/distance
-            nx=-uy
-            ny=ux
+            dx,dy=reach.x(),reach.y()
+            ux,uy=dx/distance,dy/distance
+            nx,ny=-uy,ux
             wrist=QPointF(shoulder.x()+dx,shoulder.y()+dy)
-            wrist_base=QPointF(wrist.x()-ux*11.0,wrist.y()-uy*11.0)
+            wrist_base=QPointF(wrist.x()-ux*13.0,wrist.y()-uy*13.0)
 
-            # Curved/tapered charcoal fur shape, not a straight rectangular rod.
+            # A curved, tapered silhouette follows the natural shoulder-to-paw
+            # sweep in the reference. The width remains substantial at the
+            # shoulder and wrist, avoiding the old thin stick-like appearance.
+            bend=(0.13*distance) * (1.0 if i==0 else -1.0)
+            shoulder_half=22.0
+            wrist_half=14.5
             arm=QPainterPath()
-            arm.moveTo(shoulder.x()+nx*15.0,shoulder.y()+ny*15.0)
+            arm.moveTo(shoulder.x()+nx*shoulder_half,
+                       shoulder.y()+ny*shoulder_half)
             arm.cubicTo(
-                shoulder.x()+ux*distance*.25+nx*19.0,
-                shoulder.y()+uy*distance*.25+ny*19.0,
-                wrist_base.x()-ux*distance*.08+nx*11.0,
-                wrist_base.y()-uy*distance*.08+ny*11.0,
-                wrist_base.x()+nx*9.0,wrist_base.y()+ny*9.0,
-            )
-            arm.lineTo(wrist_base.x()-nx*9.0,wrist_base.y()-ny*9.0)
+                shoulder.x()+ux*distance*.30+nx*25.0+nx*bend*.08,
+                shoulder.y()+uy*distance*.30+ny*25.0+ny*bend*.08,
+                wrist_base.x()-ux*distance*.12+nx*19.0+nx*bend*.28,
+                wrist_base.y()-uy*distance*.12+ny*19.0+ny*bend*.28,
+                wrist_base.x()+nx*wrist_half,wrist_base.y()+ny*wrist_half)
+            arm.lineTo(wrist_base.x()-nx*wrist_half,
+                       wrist_base.y()-ny*wrist_half)
             arm.cubicTo(
-                wrist_base.x()-ux*distance*.08-nx*11.0,
-                wrist_base.y()-uy*distance*.08-ny*11.0,
-                shoulder.x()+ux*distance*.25-nx*19.0,
-                shoulder.y()+uy*distance*.25-ny*19.0,
-                shoulder.x()-nx*15.0,shoulder.y()-ny*15.0,
-            )
+                wrist_base.x()-ux*distance*.12-nx*19.0-nx*bend*.28,
+                wrist_base.y()-uy*distance*.12-ny*19.0-ny*bend*.28,
+                shoulder.x()+ux*distance*.30-nx*25.0-nx*bend*.08,
+                shoulder.y()+uy*distance*.30-ny*25.0-ny*bend*.08,
+                shoulder.x()-nx*shoulder_half,
+                shoulder.y()-ny*shoulder_half)
             arm.closeSubpath()
 
+            # Clip an enlarged patch of the Chihuahua's own fur into the limb
+            # silhouette; this preserves the hand-drawn coat texture and avoids
+            # the synthetic flat fill that made the previous arm look like a rod.
             p.save()
-            p.setPen(QPen(QColor("#252422"),3.4,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
-            gradient=QLinearGradient(shoulder,wrist)
-            gradient.setColorAt(0.0,QColor("#4b4946"))
-            gradient.setColorAt(0.55,QColor("#403e3b"))
-            gradient.setColorAt(1.0,QColor("#333230"))
-            p.setBrush(gradient)
-            p.drawPath(arm)
+            p.setClipPath(arm)
+            bounds=arm.boundingRect().adjusted(-2,-2,2,2)
+            texture=self.arm_texture
+            p.drawPixmap(bounds,texture,QRectF(texture.rect()))
+            p.restore()
 
-            # A fine highlight along the upper curve gives the arm the same
-            # soft, brushed charcoal finish as the Chihuahua's coat.
-            highlight=QPainterPath()
-            highlight.moveTo(shoulder.x()+nx*9.0,shoulder.y()+ny*9.0)
-            highlight.cubicTo(
-                shoulder.x()+ux*distance*.28+nx*12.0,
-                shoulder.y()+uy*distance*.28+ny*12.0,
-                wrist_base.x()-ux*distance*.05+nx*6.0,
-                wrist_base.y()-uy*distance*.05+ny*6.0,
-                wrist_base.x()+nx*5.0,wrist_base.y()+ny*5.0,
-            )
+            # Fine dark contour keeps the limb attached to the original drawing.
+            p.save()
             p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor(104,100,94,95),1.15,Qt.SolidLine,Qt.RoundCap))
-            p.drawPath(highlight)
+            p.setPen(QPen(QColor("#292826"),1.8,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin))
+            p.drawPath(arm)
+            p.restore()
 
-            # Use the paw crop from the supplied Chihuahua artwork at the wrist.
-            # Mirroring the same real paw keeps the two hands visually consistent.
-            paw_w=34.0
-            paw_h=23.0
-            paw_rect=QRectF(wrist.x()-paw_w/2.0,wrist.y()-paw_h/2.0,paw_w,paw_h)
-            p.setOpacity(max(.15,min(1.0,progress*1.15)))
+            # Reuse the exact paw pixels from the Chihuahua reference and rotate
+            # them into the direction of travel so the toes lead the movement.
+            paw_w,paw_h=43.0,31.0
+            p.save()
+            p.translate(wrist.x(),wrist.y())
+            p.rotate(math.degrees(math.atan2(dy,dx))-90.0)
             if i==1:
-                p.translate(wrist.x(),wrist.y())
                 p.scale(-1.0,1.0)
-                p.translate(-wrist.x(),-wrist.y())
+            p.setOpacity(max(.35,min(1.0,progress*1.25)))
+            paw_rect=QRectF(-paw_w/2.0,-paw_h/2.0,paw_w,paw_h)
             p.drawPixmap(paw_rect,self.mouse_paw,QRectF(self.mouse_paw.rect()))
             p.restore()
 
