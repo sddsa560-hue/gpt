@@ -481,14 +481,12 @@ class Pet(QWidget):
         p.restore()
 
     def _draw_original_paws(self, p, dog):
-        """Animate the extracted Chihuahua forepaws as complete, attached limbs.
-
-        The body artwork supplies the fur texture; the moving paw itself is the
-        original alpha-cutout paw sprite. This avoids inventing a flat vector
-        arm or substituting the tiny mouse-contact paw for the real front paw.
+        """Animate complete forelegs using the prepared furry limb sprite and
+        the exact original-pixel paw cutouts. No procedural stick-shaped arm.
         """
         shoulders = (QPointF(205, 218), QPointF(265, 218))
         paw_home = (QPointF(205, 344), QPointF(265, 344))
+        arm_w = 48.0
 
         for i, shoulder in enumerate(shoulders):
             reach = self.paw_reach[i]
@@ -496,7 +494,6 @@ class Pet(QWidget):
             distance = math.hypot(dx, dy)
             progress = max(0.0, min(1.0, distance / 145.0))
 
-            # Keep the original resting paw visible until it begins to lift.
             if progress < 0.98:
                 p.save()
                 p.setOpacity(1.0 - progress)
@@ -505,47 +502,22 @@ class Pet(QWidget):
             if distance < 4.0:
                 continue
 
-            ux, uy = dx / distance, dy / distance
-            nx, ny = -uy, ux
             wrist = QPointF(shoulder.x() + dx, shoulder.y() + dy)
+            angle = math.degrees(math.atan2(dy, dx)) - 90.0
 
-            # Curved shoulder-to-wrist silhouette, shaped like a broad furry
-            # foreleg rather than a narrow stick. The underlying dog artwork is
-            # used as the fill texture so the colors and pencil grain match.
-            elbow = QPointF(
-                shoulder.x() + dx * 0.50 + nx * (9.0 if i == 0 else -9.0),
-                shoulder.y() + dy * 0.50 + ny * (9.0 if i == 0 else -9.0)
-            )
-            arm = QPainterPath()
-            arm.moveTo(shoulder.x() - nx * 24.0, shoulder.y() - ny * 24.0)
-            arm.cubicTo(
-                elbow.x() - nx * 29.0, elbow.y() - ny * 29.0,
-                wrist.x() - nx * 21.0 - ux * 9.0,
-                wrist.y() - ny * 21.0 - uy * 9.0,
-                wrist.x() - nx * 18.0, wrist.y() - ny * 18.0
-            )
-            arm.cubicTo(
-                wrist.x() - nx * 7.0 - ux * 5.0,
-                wrist.y() - ny * 7.0 - uy * 5.0,
-                wrist.x() + nx * 7.0 - ux * 5.0,
-                wrist.y() + ny * 7.0 - uy * 5.0,
-                wrist.x() + nx * 18.0, wrist.y() + ny * 18.0
-            )
-            arm.cubicTo(
-                elbow.x() + nx * 29.0, elbow.y() + ny * 29.0,
-                elbow.x() + nx * 28.0, elbow.y() + ny * 28.0,
-                shoulder.x() + nx * 24.0, shoulder.y() + ny * 24.0
-            )
-            arm.closeSubpath()
-
+            # The prepared fur limb has a complete tapered silhouette and
+            # matching charcoal texture. Stretch only along its length.
             p.save()
-            p.setClipPath(arm)
-            p.drawPixmap(dog, self.body_layer, QRectF(self.body_layer.rect()))
+            p.translate(shoulder)
+            p.rotate(angle)
+            if i == 1:
+                p.scale(-1.0, 1.0)
+            p.drawPixmap(QRectF(-arm_w / 2.0, 0.0, arm_w, distance + 8.0),
+                         self.foreleg_image,
+                         QRectF(self.foreleg_image.rect()))
             p.restore()
 
-            # Reuse the complete extracted original paw. Its home position is
-            # translated to the wrist target, preserving its silhouette and
-            # painted outline throughout the motion.
+            # Keep the paw as the unmodified cutout from the supplied dog art.
             paw_offset = wrist - paw_home[i]
             moving_paw_rect = QRectF(
                 dog.x() + paw_offset.x(), dog.y() + paw_offset.y(),
