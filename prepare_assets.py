@@ -37,10 +37,21 @@ def main():
         # so pale/dark halos are not baked into the antialiased boundary.
         sprite = Image.open(sprite_path).convert("RGBA")
         if asset == "keyboard_ref":
-            # The extracted frame contains a pale video-canvas matte outside
-            # the keyboard. Keep only the keyboard's original trapezoid so the
-            # desktop pet has no opaque white rectangle behind the keys.
+            # Keep only the reference keyboard silhouette, excluding its pale
+            # video-canvas matte.
             mask = make_mask(sprite.size, [(24, 0), (288, 0), (312, 60), (0, 60)])
+            arr = np.asarray(sprite, dtype=np.uint8).copy()
+            mask_arr = np.asarray(mask, dtype=np.uint16)
+            arr[:, :, 3] = ((arr[:, :, 3].astype(np.uint16) * mask_arr + 127) // 255).astype(np.uint8)
+            sprite = Image.fromarray(arr, "RGBA")
+        elif asset == "mouse_ref":
+            # The extracted mouse frame has a white square around the mouse.
+            # Retain the oval mouse silhouette and antialias its contour.
+            mask = make_mask(sprite.size, [
+                (27, 1), (38, 5), (47, 13), (53, 25), (51, 36),
+                (44, 46), (33, 52), (21, 53), (10, 47), (3, 37),
+                (1, 25), (6, 13), (16, 5)
+            ])
             arr = np.asarray(sprite, dtype=np.uint8).copy()
             mask_arr = np.asarray(mask, dtype=np.uint16)
             arr[:, :, 3] = ((arr[:, :, 3].astype(np.uint16) * mask_arr + 127) // 255).astype(np.uint8)
