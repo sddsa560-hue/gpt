@@ -244,7 +244,8 @@ class Pet(QWidget):
             side=self.tap_side
             self.active_paw=side
             shoulder=shoulders[side]
-            self.paw_reach_target[side]=QPointF(kp.x()-shoulder.x(),kp.y()-shoulder.y())
+            home=(QPointF(224,313), QPointF(284,313))[side]
+            self.paw_reach_target[side]=QPointF(kp.x()-home.x(),kp.y()-home.y())
             self.paw_reach_target[1-side]=QPointF(0,0)
         self.tap_side=1-self.tap_side
         self.last_key_time=now
@@ -372,7 +373,7 @@ class Pet(QWidget):
         # appears as a detached paw floating beside the mouse.
         if self.state=="mouse" and self.mouse_reach>.08:
             left_shoulder=QPointF(205,218)
-            self.paw_reach_target[0]=self.mouse_pos-left_shoulder
+            self.paw_reach_target[0]=self.mouse_pos-QPointF(224,313)
             self.paw_reach_target[1]=QPointF(0,0)
         for i in range(2):
             self.paw_reach[i] += (self.paw_reach_target[i]-self.paw_reach[i])*.24
@@ -1003,7 +1004,7 @@ def main():
                 pet.mouse_pos = QPointF(pet.mouse_target)
                 pet.mouse_reach = 1.0
                 pet.state = "mouse"
-                pet.paw_reach_target[0] = pet.mouse_pos - QPointF(205, 218)
+                pet.paw_reach_target[0] = pet.mouse_pos - QPointF(224, 313)
                 pet.paw_reach_target[1] = QPointF(0, 0)
                 pet.paw_reach[0] = pet.paw_reach_target[0]
                 pet.paw_reach[1] = QPointF(0, 0)
