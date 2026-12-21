@@ -481,8 +481,14 @@ class Pet(QWidget):
         p.restore()
 
     def _draw_original_paws(self, p, dog):
-        """Draw broad, continuous curved forelegs with the Chihuahua's real paws."""
+        """Animate the extracted Chihuahua forepaws as complete, attached limbs.
+
+        The body artwork supplies the fur texture; the moving paw itself is the
+        original alpha-cutout paw sprite. This avoids inventing a flat vector
+        arm or substituting the tiny mouse-contact paw for the real front paw.
+        """
         shoulders = (QPointF(205, 218), QPointF(265, 218))
+        paw_home = (QPointF(205, 344), QPointF(265, 344))
 
         for i, shoulder in enumerate(shoulders):
             reach = self.paw_reach[i]
@@ -490,8 +496,7 @@ class Pet(QWidget):
             distance = math.hypot(dx, dy)
             progress = max(0.0, min(1.0, distance / 145.0))
 
-            # Keep the original resting paw visible until the moving leg has
-            # physically lifted clear of it; cross-fade only during the lift.
+            # Keep the original resting paw visible until it begins to lift.
             if progress < 0.98:
                 p.save()
                 p.setOpacity(1.0 - progress)
@@ -503,74 +508,53 @@ class Pet(QWidget):
             ux, uy = dx / distance, dy / distance
             nx, ny = -uy, ux
             wrist = QPointF(shoulder.x() + dx, shoulder.y() + dy)
-            wrist_base = QPointF(wrist.x() - ux * 9.0, wrist.y() - uy * 9.0)
 
-            # A real limb silhouette: wide at the shoulder, softly curved at
-            # the elbow, and tapered into the paw. This deliberately avoids
-            # the thin straight "stick" shape of the previous renderer.
-            shoulder_half = 21.0
-            elbow_forward = distance * 0.48
-            elbow_side = 10.0 if i == 0 else -10.0
+            # Curved shoulder-to-wrist silhouette, shaped like a broad furry
+            # foreleg rather than a narrow stick. The underlying dog artwork is
+            # used as the fill texture so the colors and pencil grain match.
             elbow = QPointF(
-                shoulder.x() + ux * elbow_forward + nx * elbow_side,
-                shoulder.y() + uy * elbow_forward + ny * elbow_side
+                shoulder.x() + dx * 0.50 + nx * (9.0 if i == 0 else -9.0),
+                shoulder.y() + dy * 0.50 + ny * (9.0 if i == 0 else -9.0)
             )
-            wrist_half = 13.5
             arm = QPainterPath()
-            arm.moveTo(shoulder.x() - nx * shoulder_half,
-                       shoulder.y() - ny * shoulder_half)
+            arm.moveTo(shoulder.x() - nx * 24.0, shoulder.y() - ny * 24.0)
             arm.cubicTo(
-                elbow.x() - nx * 23.0, elbow.y() - ny * 23.0,
-                wrist_base.x() - nx * 17.0, wrist_base.y() - ny * 17.0,
-                wrist_base.x() - nx * wrist_half, wrist_base.y() - ny * wrist_half
+                elbow.x() - nx * 29.0, elbow.y() - ny * 29.0,
+                wrist.x() - nx * 21.0 - ux * 9.0,
+                wrist.y() - ny * 21.0 - uy * 9.0,
+                wrist.x() - nx * 18.0, wrist.y() - ny * 18.0
             )
             arm.cubicTo(
-                wrist_base.x() - nx * 9.0 - ux * 3.0,
-                wrist_base.y() - ny * 9.0 - uy * 3.0,
-                wrist_base.x() + nx * 9.0 - ux * 3.0,
-                wrist_base.y() + ny * 9.0 - uy * 3.0,
-                wrist_base.x() + nx * wrist_half, wrist_base.y() + ny * wrist_half
+                wrist.x() - nx * 7.0 - ux * 5.0,
+                wrist.y() - ny * 7.0 - uy * 5.0,
+                wrist.x() + nx * 7.0 - ux * 5.0,
+                wrist.y() + ny * 7.0 - uy * 5.0,
+                wrist.x() + nx * 18.0, wrist.y() + ny * 18.0
             )
             arm.cubicTo(
-                elbow.x() + nx * 23.0, elbow.y() + ny * 23.0,
-                elbow.x() + nx * 22.0, elbow.y() + ny * 22.0,
-                shoulder.x() + nx * shoulder_half,
-                shoulder.y() + ny * shoulder_half
+                elbow.x() + nx * 29.0, elbow.y() + ny * 29.0,
+                elbow.x() + nx * 28.0, elbow.y() + ny * 28.0,
+                shoulder.x() + nx * 24.0, shoulder.y() + ny * 24.0
             )
             arm.closeSubpath()
 
             p.save()
-            p.setPen(QPen(QColor("#292725"), 3.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            fur = QLinearGradient(shoulder, wrist)
-            fur.setColorAt(0.0, QColor("#4b4946"))
-            fur.setColorAt(0.48, QColor("#403e3b"))
-            fur.setColorAt(1.0, QColor("#343230"))
-            p.setBrush(fur)
-            p.drawPath(arm)
-
-            # Short, curved fur strokes give the limb the same soft hand-drawn
-            # finish as the supplied Chihuahua instead of a flat vector rod.
-            p.setBrush(Qt.NoBrush)
-            p.setPen(QPen(QColor(112, 106, 97, 105), 1.0, Qt.SolidLine, Qt.RoundCap))
-            for k in range(4):
-                t = 0.22 + k * 0.13
-                cx = shoulder.x() + dx * t + nx * (elbow_side * (1.0 - t))
-                cy = shoulder.y() + dy * t + ny * (elbow_side * (1.0 - t))
-                p.drawLine(QPointF(cx - nx * 4.0, cy - ny * 4.0),
-                           QPointF(cx + ux * 5.0 - nx * 1.0,
-                                   cy + uy * 5.0 - ny * 1.0))
+            p.setClipPath(arm)
+            p.drawPixmap(dog, self.body_layer, QRectF(self.body_layer.rect()))
             p.restore()
 
-            # The paw is the actual extracted tan paw from the original dog
-            # artwork, attached directly to the tapered wrist and rotated with it.
+            # Reuse the complete extracted original paw. Its home position is
+            # translated to the wrist target, preserving its silhouette and
+            # painted outline throughout the motion.
+            paw_offset = wrist - paw_home[i]
+            moving_paw_rect = QRectF(
+                dog.x() + paw_offset.x(), dog.y() + paw_offset.y(),
+                dog.width(), dog.height()
+            )
             p.save()
-            p.translate(wrist.x(), wrist.y())
-            p.rotate(math.degrees(math.atan2(dy, dx)) - 90.0)
-            if i == 1:
-                p.scale(-1.0, 1.0)
-            p.setOpacity(max(0.35, min(1.0, progress * 1.35)))
-            p.drawPixmap(QRectF(-20.0, -15.0, 40.0, 30.0),
-                         self.mouse_paw, QRectF(self.mouse_paw.rect()))
+            p.setOpacity(max(0.0, min(1.0, progress * 1.8)))
+            p.drawPixmap(moving_paw_rect, self.paw_images[i],
+                         QRectF(self.paw_images[i].rect()))
             p.restore()
 
     def _draw_mouse(self,p):
