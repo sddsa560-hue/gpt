@@ -134,9 +134,16 @@ class Pet(QWidget):
         self.body_layer = self.body_layer.scaled(
             cache_w, cache_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation
         )
-        self.paw_images = [
+        # Keep only the true paw silhouettes in the animated paw sprites.
+        # The source layers are full-canvas masks; drawing those full canvases
+        # at the moving wrist shifts the tiny paw pixels and creates detached blocks.
+        scaled_paws = [
             paw.scaled(cache_w, cache_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             for paw in self.paw_images
+        ]
+        self.paw_images = [
+            scaled_paws[0].copy(QRect(124, 283, 45, 31)),
+            scaled_paws[1].copy(QRect(182, 283, 45, 31)),
         ]
         self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
         self.scale_factor = float(self.settings.value("petScale", 1.0))
@@ -481,52 +488,47 @@ class Pet(QWidget):
         p.restore()
 
     def _draw_original_paws(self, p, dog):
-        """Animate complete forelegs using the prepared furry limb sprite and
-        the exact original-pixel paw cutouts. No procedural stick-shaped arm.
-        """
+        """Move the original paw cutouts as compact sprites attached to a fur limb."""
         shoulders = (QPointF(205, 218), QPointF(265, 218))
-        paw_home = (QPointF(205, 344), QPointF(265, 344))
-        arm_w = 48.0
+        # Paw centers in the composition's idle pose, measured from the
+        # original 1312x1199 Chihuahua artwork and the 264x265 display rect.
+        home_centers = (QPointF(dog.x() + 112, dog.y() + 228),
+                        QPointF(dog.x() + 172, dog.y() + 228))
+        paw_size = (34.0, 23.0)
+        arm_width = 35.0
 
         for i, shoulder in enumerate(shoulders):
             reach = self.paw_reach[i]
             dx, dy = reach.x(), reach.y()
             distance = math.hypot(dx, dy)
             progress = max(0.0, min(1.0, distance / 145.0))
+            home = home_centers[i]
+            paw = self.paw_images[i]
 
-            if progress < 0.98:
-                p.save()
-                p.setOpacity(1.0 - progress)
-                p.drawPixmap(dog, self.paw_images[i], QRectF(self.paw_images[i].rect()))
-                p.restore()
             if distance < 4.0:
+                p.drawPixmap(QRectF(home.x()-paw_size[0]/2, home.y()-paw_size[1]/2,
+                                    paw_size[0], paw_size[1]),
+                             paw, QRectF(paw.rect()))
                 continue
 
-            wrist = QPointF(shoulder.x() + dx, shoulder.y() + dy)
-            angle = math.degrees(math.atan2(dy, dx)) - 90.0
-
-            # The prepared fur limb has a complete tapered silhouette and
-            # matching charcoal texture. Stretch only along its length.
+            wrist = QPointF(home.x() + dx, home.y() + dy)
+            angle = math.degrees(math.atan2(wrist.y()-shoulder.y(),
+                                            wrist.x()-shoulder.x())) - 90.0
             p.save()
             p.translate(shoulder)
             p.rotate(angle)
             if i == 1:
                 p.scale(-1.0, 1.0)
-            p.drawPixmap(QRectF(-arm_w / 2.0, 0.0, arm_w, distance + 8.0),
-                         self.foreleg_image,
-                         QRectF(self.foreleg_image.rect()))
+            p.drawPixmap(QRectF(-arm_width/2, 0, arm_width, distance+8),
+                         self.foreleg_image, QRectF(self.foreleg_image.rect()))
             p.restore()
 
-            # Keep the paw as the unmodified cutout from the supplied dog art.
-            paw_offset = wrist - paw_home[i]
-            moving_paw_rect = QRectF(
-                dog.x() + paw_offset.x(), dog.y() + paw_offset.y(),
-                dog.width(), dog.height()
-            )
             p.save()
-            p.setOpacity(max(0.0, min(1.0, progress * 1.8)))
-            p.drawPixmap(moving_paw_rect, self.paw_images[i],
-                         QRectF(self.paw_images[i].rect()))
+            p.translate(wrist)
+            p.rotate(angle * 0.12)
+            p.drawPixmap(QRectF(-paw_size[0]/2, -paw_size[1]/2,
+                                paw_size[0], paw_size[1]),
+                         paw, QRectF(paw.rect()))
             p.restore()
 
     def _draw_mouse(self,p):
