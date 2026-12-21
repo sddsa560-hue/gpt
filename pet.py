@@ -118,6 +118,7 @@ class Pet(QWidget):
         self.mouse_paw = QPixmap(resource_path("mouse_paw_layer.png"))
         self.mouse_image = QPixmap(resource_path("mouse_ref.png"))
         self.keyboard_ref = QPixmap(resource_path("keyboard_ref.png"))
+        self.foreleg_image = QPixmap(resource_path("front_arm.png"))
         if (self.original.isNull() or self.body_layer.isNull()
                 or any(paw.isNull() for paw in self.paw_images) or self.mouse_paw.isNull()
                 or self.mouse_image.isNull() or self.keyboard_ref.isNull()
@@ -137,7 +138,6 @@ class Pet(QWidget):
             paw.scaled(cache_w, cache_h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
             for paw in self.paw_images
         ]
-        self.foreleg_image = QPixmap(resource_path("front_arm.png"))
         self.settings = QSettings("ChihuahuaDesktopPet", "IronTan")
         self.scale_factor = float(self.settings.value("petScale", 1.0))
         if self.scale_factor not in (0.7, 0.85, 1.0, 1.15, 1.3):
