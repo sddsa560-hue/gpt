@@ -36,6 +36,15 @@ def main():
         # smoothing alpha. Copy the nearest fully opaque sprite color outward,
         # so pale/dark halos are not baked into the antialiased boundary.
         sprite = Image.open(sprite_path).convert("RGBA")
+        if asset == "keyboard_ref":
+            # The extracted frame contains a pale video-canvas matte outside
+            # the keyboard. Keep only the keyboard's original trapezoid so the
+            # desktop pet has no opaque white rectangle behind the keys.
+            mask = make_mask(sprite.size, [(24, 0), (288, 0), (312, 60), (0, 60)])
+            arr = np.asarray(sprite, dtype=np.uint8).copy()
+            mask_arr = np.asarray(mask, dtype=np.uint16)
+            arr[:, :, 3] = ((arr[:, :, 3].astype(np.uint16) * mask_arr + 127) // 255).astype(np.uint8)
+            sprite = Image.fromarray(arr, "RGBA")
         arr = np.asarray(sprite, dtype=np.uint8).copy()
         alpha = arr[:, :, 3]
         rgb = arr[:, :, :3].copy()
