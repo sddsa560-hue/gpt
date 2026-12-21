@@ -1,5 +1,6 @@
 from pathlib import Path
 import base64
+import io
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -17,6 +18,15 @@ def make_mask(size, points):
     return hi.resize((w, h), Image.Resampling.LANCZOS)
 
 def main():
+    # Decode the generated, charcoal-fur foreleg sprite used for natural reach
+    # motion. The original tan paw pixels are composited at the wrist at runtime.
+    arm_b64 = "".join(
+        (ROOT / f"front_arm_{part}.b64").read_text(encoding="ascii").strip()
+        for part in (1, 2)
+    )
+    arm_bytes = base64.b64decode(arm_b64)
+    Image.open(io.BytesIO(arm_bytes)).convert("RGBA").save(ROOT / "front_arm.png")
+
     # Restore the two exact raster sprites cropped from the supplied one-frame reference.
     for asset in ("keyboard_ref", "mouse_ref"):
         encoded = (ROOT / f"{asset}.b64").read_text(encoding="ascii")
