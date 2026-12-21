@@ -105,6 +105,8 @@ class Pet(QWidget):
         self._smoke_capture_path = None
         self._smoke_capture_error = None
         self._animation_timeout_count = 0
+        self._animation_emit_count = 0
+        self._animation_thread_exception = None
         self._animation_early_return_count = 0
         self._animation_exception = None
         self.original = QPixmap(resource_path("a6451fb3-158c-4089-914c-857a3a529295.png"))
@@ -304,8 +306,10 @@ class Pet(QWidget):
         next_tick = time.monotonic() + interval
         while not self._animation_stop_event.wait(max(0.0, next_tick - time.monotonic())):
             try:
+                self._animation_emit_count += 1
                 self.bridge.animation_tick.emit()
-            except RuntimeError:
+            except Exception as exc:
+                self._animation_thread_exception = repr(exc)
                 break
             next_tick += interval
             now = time.monotonic()
@@ -996,6 +1000,9 @@ def main():
                     "frame_count": pet._layered_present_count,
                     "animation_ticks": pet.tick,
                     "timeout_signals": pet._animation_timeout_count,
+                    "worker_emits": pet._animation_emit_count,
+                    "worker_alive": pet._animation_thread.is_alive(),
+                    "worker_exception": pet._animation_thread_exception,
                     "timer_active": pet._animation_thread.is_alive(),
                     "render_ms": round(pet._last_render_seconds * 1000, 2),
                 }
@@ -1098,6 +1105,7 @@ def main():
                     "animation_early_returns": pet._animation_early_return_count,
                     "timer_interval_ms": pet._animation_interval_ms,
                     "timer_is_daemon": pet._animation_thread.daemon,
+                    "worker_native_id": getattr(pet._animation_thread, "native_id", None),
                     "paused_for_interaction_test": pet.paused,
                     "mouse_target": (round(pet.mouse_pos.x(), 1), round(pet.mouse_pos.y(), 1)),
                     "mouse_arm_length": round(pet.paw_reach[0].manhattanLength(), 1),
