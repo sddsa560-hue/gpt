@@ -496,13 +496,11 @@ class Pet(QWidget):
         home_centers = (QPointF(dog.x() + 112, dog.y() + 228),
                         QPointF(dog.x() + 172, dog.y() + 228))
         paw_size = (34.0, 23.0)
-        arm_width = 35.0
 
         for i, shoulder in enumerate(shoulders):
             reach = self.paw_reach[i]
             dx, dy = reach.x(), reach.y()
             distance = math.hypot(dx, dy)
-            progress = max(0.0, min(1.0, distance / 145.0))
             home = home_centers[i]
             paw = self.paw_images[i]
 
@@ -512,20 +510,67 @@ class Pet(QWidget):
                              paw, QRectF(paw.rect()))
                 continue
 
+            # A tapered, curved foreleg replaces the old stretched rectangular
+            # sprite. The upper end overlaps the chest; the narrow end meets the
+            # extracted original paw, so no detached stick-shaped limb appears.
             wrist = QPointF(home.x() + dx, home.y() + dy)
-            arm_length = math.hypot(wrist.x()-shoulder.x(),
-                                    wrist.y()-shoulder.y())
-            angle = math.degrees(math.atan2(wrist.y()-shoulder.y(),
-                                            wrist.x()-shoulder.x())) - 90.0
+            vx, vy = wrist.x()-shoulder.x(), wrist.y()-shoulder.y()
+            length = max(1.0, math.hypot(vx, vy))
+            nx, ny = -vy/length, vx/length
+            bend = max(-10.0, min(10.0, vx * 0.12))
+            upper_half, lower_half = 13.5, 9.5
+            shoulder_l = QPointF(shoulder.x()+nx*upper_half,
+                                 shoulder.y()+ny*upper_half)
+            shoulder_r = QPointF(shoulder.x()-nx*upper_half,
+                                 shoulder.y()-ny*upper_half)
+            wrist_l = QPointF(wrist.x()+nx*lower_half,
+                              wrist.y()+ny*lower_half)
+            wrist_r = QPointF(wrist.x()-nx*lower_half,
+                              wrist.y()-ny*lower_half)
+            c1 = QPointF(shoulder_l.x()+vx*.34+bend,
+                         shoulder_l.y()+vy*.34)
+            c2 = QPointF(wrist_l.x()-vx*.28+bend,
+                         wrist_l.y()-vy*.28)
+            c3 = QPointF(wrist_r.x()-vx*.28+bend,
+                         wrist_r.y()-vy*.28)
+            c4 = QPointF(shoulder_r.x()+vx*.34+bend,
+                         shoulder_r.y()+vy*.34)
+
+            limb = QPainterPath()
+            limb.moveTo(shoulder_l)
+            limb.cubicTo(c1, c2, wrist_l)
+            limb.quadTo(wrist, wrist_r)
+            limb.cubicTo(c3, c4, shoulder_r)
+            limb.closeSubpath()
+
             p.save()
-            p.translate(shoulder)
-            p.rotate(angle)
-            if i == 1:
-                p.scale(-1.0, 1.0)
-            p.drawPixmap(QRectF(-arm_width/2, 0, arm_width, arm_length),
-                         self.foreleg_image, QRectF(self.foreleg_image.rect()))
+            p.setPen(QPen(QColor(35, 33, 35, 235), 1.5,
+                          Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundJoin))
+            fur = QLinearGradient(shoulder, wrist)
+            fur.setColorAt(0.0, QColor("#383538"))
+            fur.setColorAt(0.52, QColor("#302d30"))
+            fur.setColorAt(1.0, QColor("#252326"))
+            p.setBrush(QBrush(fur))
+            p.drawPath(limb)
+
+            # Soft inner fur highlight follows the limb rather than forming a
+            # hard-edged stripe; it visually blends into the chest artwork.
+            highlight = QPainterPath()
+            highlight.moveTo(QPointF(shoulder.x()+nx*4.0,
+                                     shoulder.y()+ny*4.0))
+            highlight.cubicTo(
+                QPointF(shoulder.x()+vx*.34+nx*4.0+bend,
+                        shoulder.y()+vy*.34+ny*4.0),
+                QPointF(wrist.x()-vx*.28+nx*2.0+bend,
+                        wrist.y()-vy*.28+ny*2.0),
+                QPointF(wrist.x()+nx*2.0, wrist.y()+ny*2.0))
+            p.setPen(QPen(QColor(105, 94, 91, 75), 2.0,
+                          Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawPath(highlight)
             p.restore()
 
+            angle = math.degrees(math.atan2(vy, vx)) - 90.0
             p.save()
             p.translate(wrist)
             p.rotate(angle * 0.12)
