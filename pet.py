@@ -512,6 +512,8 @@ class Pet(QWidget):
                 continue
 
             wrist = QPointF(home.x() + dx, home.y() + dy)
+            arm_length = math.hypot(wrist.x()-shoulder.x(),
+                                    wrist.y()-shoulder.y())
             angle = math.degrees(math.atan2(wrist.y()-shoulder.y(),
                                             wrist.x()-shoulder.x())) - 90.0
             p.save()
@@ -519,7 +521,7 @@ class Pet(QWidget):
             p.rotate(angle)
             if i == 1:
                 p.scale(-1.0, 1.0)
-            p.drawPixmap(QRectF(-arm_width/2, 0, arm_width, distance+8),
+            p.drawPixmap(QRectF(-arm_width/2, 0, arm_width, arm_length),
                          self.foreleg_image, QRectF(self.foreleg_image.rect()))
             p.restore()
 
