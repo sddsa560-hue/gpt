@@ -545,7 +545,7 @@ class Pet(QWidget):
 
             p.save()
             p.setPen(QPen(QColor(35, 33, 35, 235), 1.5,
-                          Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundJoin))
+                          Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
             fur = QLinearGradient(shoulder, wrist)
             fur.setColorAt(0.0, QColor("#383538"))
             fur.setColorAt(0.52, QColor("#302d30"))
