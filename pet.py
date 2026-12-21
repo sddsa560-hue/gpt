@@ -117,9 +117,10 @@ class Pet(QWidget):
         ]
         self.mouse_paw = QPixmap(resource_path("mouse_paw_layer.png"))
         self.mouse_image = QPixmap(resource_path("mouse_ref.png"))
+        self.keyboard_ref = QPixmap(resource_path("keyboard_ref.png"))
         if (self.original.isNull() or self.body_layer.isNull()
                 or any(paw.isNull() for paw in self.paw_images) or self.mouse_paw.isNull()
-                or self.mouse_image.isNull()):
+                or self.mouse_image.isNull() or self.keyboard_ref.isNull()):
             QMessageBox.critical(None, "素材丢失", "吉娃娃分层素材不完整，请重新安装。")
             raise SystemExit(1)
 
@@ -387,7 +388,14 @@ class Pet(QWidget):
         image = QImage(520, 420, QImage.Format_ARGB32_Premultiplied)
         image.fill(Qt.transparent)
         painter = QPainter(image)
+        # Build the hit-map from the reference keyboard geometry, then replace
+        # the hand-drawn approximation with the exact keyboard pixels extracted
+        # from the supplied reference video (same perspective and orientation).
         self._draw_keyboard(painter)
+        painter.setCompositionMode(QPainter.CompositionMode_Clear)
+        painter.fillRect(QRectF(92, 302, 332, 82), Qt.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode_SourceOver)
+        painter.drawPixmap(QRectF(100, 308, 312, 67), self.keyboard_ref)
         painter.end()
         self.keyboard_cache = QPixmap.fromImage(image)
 
@@ -557,34 +565,14 @@ class Pet(QWidget):
             p.restore()
 
     def _draw_mouse(self,p):
-        """Low, white, softly tapered mouse with a small warm-metal scroll wheel."""
-        mx, my = self.mouse_pos.x(), self.mouse_pos.y()
+        """Draw the exact mouse sprite cropped from the reference video."""
+        mx,my=self.mouse_pos.x(),self.mouse_pos.y()
         p.save()
-        p.translate(mx, my)
-        # A tiny responsive tilt makes cursor movement readable without hiding
-        # or fading the mouse when the pointer stops.
-        tilt = max(-4.0, min(4.0, self.mouse_delta.x() * 0.08))
-        p.rotate(-24 + tilt)
-        # Outer shell: a compact, slightly asymmetric oval, not an upright gaming mouse.
-        shell = QPainterPath()
-        shell.moveTo(0, -22)
-        shell.cubicTo(13, -22, 21, -10, 20, 3)
-        shell.cubicTo(19, 16, 10, 23, 0, 23)
-        shell.cubicTo(-11, 23, -20, 15, -20, 2)
-        shell.cubicTo(-20, -11, -12, -22, 0, -22)
-        shell.closeSubpath()
-        p.setPen(QPen(QColor("#66645f"), 1.05))
-        p.setBrush(QColor("#f2f0e9"))
-        p.drawPath(shell)
-        # Subtle top shell seam and wheel, matching the pale mouse in the reference GIF.
-        p.setPen(QPen(QColor("#aaa69d"), 0.75))
-        p.drawLine(QPointF(0, -18), QPointF(0, -3))
-        p.setPen(QPen(QColor("#a58a55"), 0.8))
-        p.setBrush(QColor("#d4b36f"))
-        p.drawRoundedRect(QRectF(-2.0, -5.5, 4.0, 8.0), 1.8, 1.8)
-        p.setPen(QPen(QColor("#eee8d8"), 0.55))
-        p.drawLine(QPointF(0, -4), QPointF(0, 1))
-        # Keep the shell opaque and stable; only the scroll wheel has a tiny highlight.
+        p.translate(mx,my)
+        tilt=max(-3.0,min(3.0,self.mouse_delta.x()*0.05))
+        p.rotate(tilt)
+        p.drawPixmap(QRectF(-27.5,-27.5,55,55),
+                     self.mouse_image,QRectF(self.mouse_image.rect()))
         p.restore()
 
     def _draw_face_animation(self,p,dog_rect):
