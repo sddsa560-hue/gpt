@@ -1,7 +1,7 @@
 import sys, math, random, time, ctypes, threading, tempfile
 from ctypes import wintypes
 from pathlib import Path
-from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, Signal
+from PySide6.QtCore import Qt, QTimer, QRect, QRectF, QPointF, QObject, Signal
 from PySide6.QtGui import QPixmap, QImage, QAction, QActionGroup, QIcon, QPainter, QTransform, QFont, QColor, QCursor, QPen, QBrush, QPainterPath, QPolygonF, QLinearGradient
 from PySide6.QtWidgets import QApplication, QWidget, QMenu, QSystemTrayIcon, QMessageBox
 from PySide6.QtCore import QSettings
